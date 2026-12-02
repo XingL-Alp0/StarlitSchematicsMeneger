@@ -9,7 +9,7 @@ import {
   ThreeStructureRenderer,
   createResourcesFromPack,
 } from '@mattzh72/lodestone';
-import { mat4 } from 'gl-matrix';
+import type { BuildStats } from './volume';
 
 // The pack is imported instead of fetched: the window is loaded from `file://`
 // in the packaged app, where fetch() of local files is blocked. `?inline` turns
@@ -19,6 +19,15 @@ import atlasInline from '../../public/lodestone/default-pack/atlas.png?inline';
 import opaqueFlags from '../../public/lodestone/default-pack/block-flags/opaque.txt?raw';
 import transparentFlags from '../../public/lodestone/default-pack/block-flags/transparent.txt?raw';
 import nonSelfCullingFlags from '../../public/lodestone/default-pack/block-flags/non_self_culling.txt?raw';
+import emissiveFlags from '../../public/lodestone/default-pack/block-flags/emissive.json?raw';
+
+type Vec3 = [number, number, number];
+
+const DEG = Math.PI / 180;
+
+/** Default framing, matching the built-in engine's isometric preset. */
+const DEFAULT_YAW = 45 * DEG;
+const DEFAULT_PITCH = 30 * DEG;
 
 export class LodestoneViewer {
   debug: Record<string, unknown> = {};
@@ -26,7 +35,20 @@ export class LodestoneViewer {
   private resources: ReturnType<typeof createResourcesFromPack> | null = null;
   private readyPromise: Promise<void> | null = null;
   private structure: unknown = null;
-  private size: [number, number, number] = [16, 16, 16];
+  private size: Vec3 = [16, 16, 16];
+  private center: Vec3 = [8, 8, 8];
+  private distance = 40;
+  private fitDistance = 40;
+  private yaw = DEFAULT_YAW;
+  private pitch = DEFAULT_PITCH;
+  private gridVisible = false;
+  private autoRotate = false;
+  private raf = 0;
+  private dragging = false;
+  private lastX = 0;
+  private lastY = 0;
+  private inputBound = false;
+  private statsCache: BuildStats | null = null;
 
   constructor(private readonly canvas: HTMLCanvasElement) {}
 
@@ -37,13 +59,20 @@ export class LodestoneViewer {
         image.src = atlasInline as unknown as string;
         await image.decode();
 
+        // lodestone's TextureAtlas rejects non-power-of-two atlases, and the
+        // shipped atlas is 2048x1248. Pad it onto a square canvas exactly like
+        // lodestone's own loadDefaultPackResources() does.
+        const side = Math.max(image.naturalWidth, image.naturalHeight);
+        let atlasSize = 1;
+        while (atlasSize < side) atlasSize <<= 1;
+
         const canvas = document.createElement('canvas');
-        canvas.width = image.naturalWidth;
-        canvas.height = image.naturalHeight;
+        canvas.width = atlasSize;
+        canvas.height = atlasSize;
         const ctx = canvas.getContext('2d', { willReadFrequently: true });
         if (!ctx) throw new Error('无法创建纹理画布');
         ctx.drawImage(image, 0, 0);
-        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const imageData = ctx.getImageData(0, 0, atlasSize, atlasSize);
 
         const list = (text: string) =>
           new Set(
@@ -55,14 +84,15 @@ export class LodestoneViewer {
 
         this.resources = createResourcesFromPack({
           assets: JSON.parse(packAssetsRaw as unknown as string) as never,
-          atlas: { imageData, atlasSize: canvas.width },
+          atlas: { imageData, atlasSize },
           flags: {
             opaque: list(opaqueFlags as unknown as string),
             transparent: list(transparentFlags as unknown as string),
             nonSelfCulling: list(nonSelfCullingFlags as unknown as string),
+            emissive: JSON.parse(emissiveFlags as unknown as string),
           },
         });
-        this.debug.resources = true;
+        this.debug.resources = { atlasSize, padded: atlasSize !== image.naturalHeight };
       })();
     }
     return this.readyPromise;
@@ -84,28 +114,52 @@ export class LodestoneViewer {
       this.canvas,
       structure as never,
       this.resources as never,
-      { antialias: true },
+      // preserveDrawingBuffer keeps the canvas readable so screenshots and the
+      // gallery capture are not blank.
+      { antialias: true, preserveDrawingBuffer: true },
     );
     this.renderer = renderer;
+    this.bindInput();
+    this.resetView();
     this.resize();
     await renderer.updateStructureBuffersAsync?.();
     this.draw();
+    this.statsCache = this.computeStats();
     this.debug.rendered = true;
   }
 
-  /** Frame the whole build and paint one frame. */
+  /** Frame the whole build with the default isometric angle. */
+  resetView() {
+    const [sx, sy, sz] = this.size;
+    const span = Math.max(sx, sy, sz);
+    this.center = [sx / 2, sy / 2, sz / 2];
+    this.fitDistance = span * 2.1 + 12;
+    this.distance = this.fitDistance;
+    this.yaw = DEFAULT_YAW;
+    this.pitch = DEFAULT_PITCH;
+    this.draw();
+  }
+
+  /** Orbit to an azimuth/elevation preset, in degrees. */
+  applyPreset(azimuthDeg: number, elevationDeg: number) {
+    this.yaw = azimuthDeg * DEG;
+    this.pitch = Math.max(-89, Math.min(89, elevationDeg)) * DEG;
+    this.distance = this.fitDistance;
+    this.draw();
+  }
+
   draw() {
     const renderer = this.renderer;
     if (!renderer) return;
-    const [sx, sy, sz] = this.size;
-    const span = Math.max(sx, sy, sz);
-    const dist = span * 2.1 + 12;
-    const view = mat4.create();
-    mat4.translate(view, view, [-sx / 2, -sy / 2, -dist]);
-    mat4.rotateX(view, view, 0.5);
-    mat4.rotateY(view, view, 0.72);
-    mat4.translate(view, view, [0, 0, 0]);
-    renderer.drawStructure(view);
+    const cos = Math.cos(this.pitch);
+    const position: Vec3 = [
+      this.center[0] + Math.sin(this.yaw) * cos * this.distance,
+      this.center[1] + Math.sin(this.pitch) * this.distance,
+      this.center[2] + Math.cos(this.yaw) * cos * this.distance,
+    ];
+    renderer.setCamera({ position, target: this.center, up: [0, 1, 0] });
+    renderer.drawStructure();
+    if (this.gridVisible) renderer.drawGrid();
   }
 
   resize() {
@@ -121,36 +175,78 @@ export class LodestoneViewer {
     this.draw();
   }
 
-  async screenshot(width = 720, height = 452): Promise<string | null> {
+  getStats(): BuildStats | null {
+    return this.statsCache;
+  }
+
+  private computeStats(): BuildStats | null {
+    const structure = this.structure as { getBlocks?: () => unknown[] } | null;
+    if (!structure?.getBlocks) return null;
+    const [sx, sy, sz] = this.size;
+    const volume = sx * sy * sz;
+    let visible = 0;
+    // getBlocks() materialises every block; skip it for very large builds and
+    // let the HUD show "—" instead of stalling the frame.
+    if (volume <= 2_000_000) {
+      try {
+        visible = structure.getBlocks().length;
+      } catch {
+        visible = 0;
+      }
+    }
+    return {
+      visible,
+      total: visible,
+      resolution: 1,
+      dims: { x: sx, y: sy, z: sz },
+      min: { x: 0, y: 0, z: 0 },
+      truncated: false,
+      textured: true,
+    };
+  }
+
+  zoomBy(factor: number) {
+    const span = Math.max(this.size[0], this.size[1], this.size[2]);
+    const min = span * 0.35 + 2;
+    const max = this.fitDistance * 6;
+    this.distance = Math.min(max, Math.max(min, this.distance / factor));
+    this.draw();
+  }
+
+  setAutoRotate(on: boolean) {
+    this.autoRotate = on;
+    if (on) this.startLoop();
+  }
+
+  setGridVisible(on: boolean) {
+    this.gridVisible = on;
+    this.draw();
+  }
+
+  /** A PNG data URL of the current frame. */
+  capture(width?: number, height?: number): string | null {
     try {
       this.resize();
       this.draw();
       const out = document.createElement('canvas');
-      out.width = width;
-      out.height = height;
+      out.width = Math.max(1, width ?? this.canvas.width);
+      out.height = Math.max(1, height ?? this.canvas.height);
       const ctx = out.getContext('2d');
-      ctx?.drawImage(this.canvas, 0, 0, width, height);
+      if (!ctx) return null;
+      ctx.drawImage(this.canvas, 0, 0, out.width, out.height);
       return out.toDataURL('image/png');
     } catch {
       return null;
     }
   }
 
-  zoomBy(factor: number) {
-    // Framing is recomputed per draw; a simple distance scale is enough here.
-    this.debug.zoom = ((this.debug.zoom as number) ?? 1) / factor;
-    this.draw();
-  }
-
-  setAutoRotate(_on: boolean) {
-    /* lodestone draws on demand; rotation is not animated in this adapter */
-  }
-
-  setGridVisible(_visible: boolean) {
-    /* grid is part of the renderer's own scene */
-  }
-
   dispose() {
+    this.autoRotate = false;
+    if (this.raf) {
+      cancelAnimationFrame(this.raf);
+      this.raf = 0;
+    }
+    this.unbindInput();
     try {
       this.renderer?.dispose();
     } catch {
@@ -158,4 +254,66 @@ export class LodestoneViewer {
     }
     this.renderer = null;
   }
+
+  /* ---------------------------------------------------------------- */
+  /* Interaction                                                       */
+  /* ---------------------------------------------------------------- */
+
+  private startLoop() {
+    if (this.raf) return;
+    const tick = () => {
+      if (!this.autoRotate) {
+        this.raf = 0;
+        return;
+      }
+      this.yaw += 0.006;
+      this.draw();
+      this.raf = requestAnimationFrame(tick);
+    };
+    this.raf = requestAnimationFrame(tick);
+  }
+
+  private bindInput() {
+    if (this.inputBound) return;
+    this.inputBound = true;
+    this.canvas.addEventListener('pointerdown', this.onPointerDown);
+    window.addEventListener('pointermove', this.onPointerMove);
+    window.addEventListener('pointerup', this.onPointerUp);
+    this.canvas.addEventListener('wheel', this.onWheel, { passive: false });
+  }
+
+  private unbindInput() {
+    if (!this.inputBound) return;
+    this.inputBound = false;
+    this.canvas.removeEventListener('pointerdown', this.onPointerDown);
+    window.removeEventListener('pointermove', this.onPointerMove);
+    window.removeEventListener('pointerup', this.onPointerUp);
+    this.canvas.removeEventListener('wheel', this.onWheel);
+  }
+
+  private onPointerDown = (event: PointerEvent) => {
+    this.dragging = true;
+    this.lastX = event.clientX;
+    this.lastY = event.clientY;
+  };
+
+  private onPointerMove = (event: PointerEvent) => {
+    if (!this.dragging) return;
+    const dx = event.clientX - this.lastX;
+    const dy = event.clientY - this.lastY;
+    this.lastX = event.clientX;
+    this.lastY = event.clientY;
+    this.yaw -= dx * 0.008;
+    this.pitch = Math.max(-1.5, Math.min(1.5, this.pitch + dy * 0.008));
+    this.draw();
+  };
+
+  private onPointerUp = () => {
+    this.dragging = false;
+  };
+
+  private onWheel = (event: WheelEvent) => {
+    event.preventDefault();
+    this.zoomBy(Math.exp(-event.deltaY * 0.0015));
+  };
 }

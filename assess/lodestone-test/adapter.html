@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Lodestone adapter check</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #0b1220; }
+      canvas { display: block; width: 100vw; height: 100vh; }
+    </style>
+    <script>
+      // Build the import map before any module script is parsed so we can test
+      // both three versions with one page.
+      (function () {
+        const q = new URLSearchParams(location.search);
+        const tv = q.get('three') === '164' ? 'three164' : 'three187';
+        const map = {
+          imports: {
+            three: '/vendor/' + tv + '/build/three.module.js',
+            'gl-matrix': '/vendor/gl-matrix/esm/index.js',
+            pako: '/vendor/pako/dist/pako.esm.mjs',
+          },
+        };
+        document.write(
+          '<script type="importmap">' + JSON.stringify(map) + '<' + '/script>',
+        );
+      })();
+    </script>
+  </head>
+  <body>
+    <canvas id="c"></canvas>
+    <script>
+      window.addEventListener('error', (e) => {
+        window.__DONE__ = { ok: false, stage: 'window.error', error: String(e.message || e.error || e) };
+      });
+      window.addEventListener('unhandledrejection', (e) => {
+        window.__DONE__ = {
+          ok: false,
+          stage: 'unhandledrejection',
+          error: String((e.reason && e.reason.stack) || e.reason),
+        };
+      });
+    </script>
+    <script type="module">
+      import { mat4 } from 'gl-matrix';
+      import {
+        LitematicLoader,
+        ThreeStructureRenderer,
+        createResourcesFromPack,
+      } from '/vendor/lodestone/lib/index.js';
+
+      const q = new URLSearchParams(location.search);
+      // raw    = the pre-fix adapter: atlas kept at its natural size (throws)
+      // padded = lodestone's own loader, and the fixed adapter
+      const mode = q.get('mode') === 'raw' ? 'raw' : 'padded';
+      const threeTag = q.get('three') === '164' ? '164' : '187';
+
+      const canvas = document.getElementById('c');
+      canvas.width = 900;
+      canvas.height = 620;
+
+      const upperPowerOfTwo = (n) => {
+        let v = 1;
+        while (v < n) v <<= 1;
+        return v;
+      };
+
+      const list = (text) =>
+        new Set(
+          text
+            .split(/\r?\n/)
+            .map((line) => line.trim())
+            .filter(Boolean),
+        );
+
+      const stats = (ctx, w, h) => {
+        const data = ctx.getImageData(0, 0, w, h).data;
+        let nonBlack = 0;
+        const buckets = new Set();
+        for (let i = 0; i < data.length; i += 4) {
+          const r = data[i];
+          const g = data[i + 1];
+          const b = data[i + 2];
+          if (r + g + b > 24) {
+            nonBlack += 1;
+            buckets.add((r >> 4) + ',' + (g >> 4) + ',' + (b >> 4));
+          }
+        }
+        return { pct: +((nonBlack / (w * h)) * 100).toFixed(2), buckets: buckets.size };
+      };
+
+      try {
+        const t0 = performance.now();
+        const [assetsRes, atlasRes, opaqueRes, transRes, nscRes] = await Promise.all([
+          fetch('/assets/assets.json'),
+          fetch('/assets/atlas.png'),
+          fetch('/assets/block-flags/opaque.txt'),
+          fetch('/assets/block-flags/transparent.txt'),
+          fetch('/assets/block-flags/non_self_culling.txt'),
+        ]);
+        if (!assetsRes.ok || !atlasRes.ok) {
+          throw new Error(`pack fetch failed assets=${assetsRes.status} atlas=${atlasRes.status}`);
+        }
+        const assets = await assetsRes.json();
+        const bitmap = await createImageBitmap(await atlasRes.blob());
+        const flags = {
+          opaque: list(await opaqueRes.text()),
+          transparent: list(await transRes.text()),
+          nonSelfCulling: list(await nscRes.text()),
+        };
+
+        let imageData;
+        let atlasSize;
+        if (mode === 'padded') {
+          // What lodestone's own loadDefaultPackResources() does.
+          atlasSize = upperPowerOfTwo(Math.max(bitmap.width, bitmap.height));
+          const pad = document.createElement('canvas');
+          pad.width = atlasSize;
+          pad.height = atlasSize;
+          const pctx = pad.getContext('2d', { willReadFrequently: true });
+          pctx.drawImage(bitmap, 0, 0);
+          imageData = pctx.getImageData(0, 0, atlasSize, atlasSize);
+        } else {
+          // The pre-fix adapter: pass the 2048x1248 atlas through untouched.
+          const c2 = document.createElement('canvas');
+          c2.width = bitmap.width;
+          c2.height = bitmap.height;
+          const cctx = c2.getContext('2d', { willReadFrequently: true });
+          cctx.drawImage(bitmap, 0, 0);
+          imageData = cctx.getImageData(0, 0, c2.width, c2.height);
+          atlasSize = c2.width;
+        }
+
+        const resources = createResourcesFromPack({
+          assets,
+          atlas: { imageData, atlasSize },
+          flags,
+        });
+
+        const res = await fetch('/schematic.litematic');
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        const structure = LitematicLoader.load(bytes);
+        const size = structure.getSize();
+
+        const renderer = new ThreeStructureRenderer(canvas, structure, resources, {
+          antialias: true,
+          preserveDrawingBuffer: true,
+        });
+        renderer.setViewport(0, 0, canvas.width, canvas.height, 1);
+        await renderer.updateStructureBuffersAsync();
+        const [sx, sy, sz] = size;
+        const span = Math.max(sx, sy, sz);
+        const dist = span * 2.1 + 12;
+        const view = mat4.create();
+        mat4.translate(view, view, [-sx / 2, -sy / 2, -dist]);
+        mat4.rotateX(view, view, 0.5);
+        mat4.rotateY(view, view, 0.72);
+        renderer.drawStructure(view);
+
+        const out = document.createElement('canvas');
+        out.width = canvas.width;
+        out.height = canvas.height;
+        const octx = out.getContext('2d');
+        octx.drawImage(canvas, 0, 0);
+
+        window.__DONE__ = {
+          ok: true,
+          mode,
+          three: threeTag,
+          atlas: { source: bitmap.width + 'x' + bitmap.height, atlasSize, imageData: imageData.width + 'x' + imageData.height },
+          size,
+          ms: Math.round(performance.now() - t0),
+          ...stats(octx, out.width, out.height),
+        };
+      } catch (err) {
+        window.__DONE__ = {
+          ok: false,
+          mode,
+          three: threeTag,
+          stage: 'adapter',
+          error: String(err && err.stack ? err.stack : err),
+        };
+      }
+    </script>
+  </body>
+</html>

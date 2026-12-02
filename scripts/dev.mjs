@@ -2,8 +2,12 @@ import { spawn } from 'node:child_process';
 import { createServer } from 'vite';
 import { resolve } from 'node:path';
 import electronPath from 'electron';
+import { syncLodestonePack } from './sync-lodestone-pack.mjs';
 
 const root = resolve(import.meta.dirname, '..');
+
+// The Lodestone default pack is gitignored; refresh it from node_modules first.
+syncLodestonePack();
 
 const server = await createServer({
   configFile: resolve(root, 'vite.config.ts'),

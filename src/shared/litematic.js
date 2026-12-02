@@ -71,10 +71,10 @@ const MAX_DOC_BLOCKS = 12_000_000;
 /**
  * Decode a `.litematic` byte buffer.
  * @param {Uint8Array} bytes inflated NBT payload
- * @param {{ maxBlocks?: number, includeBlocks?: boolean }} [options]
+ * @param {{ maxBlocks?: number, includeBlocks?: boolean, colorHints?: boolean }} [options]
  */
 export function decodeLitematic(bytes, options = {}) {
-  const { maxBlocks = MAX_DOC_BLOCKS, includeBlocks = true } = options;
+  const { maxBlocks = MAX_DOC_BLOCKS, includeBlocks = true, colorHints = false } = options;
   const root = parseNbt(bytes);
   const value = root.value ?? {};
 
@@ -125,6 +125,9 @@ export function decodeLitematic(bytes, options = {}) {
 
   const regions = [];
   const totals = new Map(); // short name -> count
+  // When asked, also keep per-height block counts so the importer can read the
+  // build's colour scheme (floor band vs. wall band).
+  const yCounts = colorHints ? new Map() : null;
   let totalBlocks = 0;
   let totalVolume = 0;
   let min = null;
@@ -179,6 +182,14 @@ export function decodeLitematic(bytes, options = {}) {
       const wx = pos.x + x;
       const wy = pos.y + y;
       const wz = pos.z + z;
+      if (yCounts) {
+        let band = yCounts.get(wy);
+        if (!band) {
+          band = new Map();
+          yCounts.set(wy, band);
+        }
+        band.set(entry.short, (band.get(entry.short) ?? 0) + 1);
+      }
       if (!min) {
         min = { x: wx, y: wy, z: wz };
         max = { x: wx, y: wy, z: wz };
@@ -236,6 +247,26 @@ export function decodeLitematic(bytes, options = {}) {
   const decimation =
     blockCount <= MAX_PREVIEW_BLOCKS ? 1 : blockCount <= MAX_PREVIEW_BLOCKS * 3.4 ? 2 : blockCount <= MAX_PREVIEW_BLOCKS * 8 ? 3 : 4;
 
+  // Colour scheme hints: dominant blocks of the ground band and of the wall
+  // band (roof and trim excluded), collected only when the caller asked for it.
+  let colorBands;
+  if (yCounts && min && max) {
+    const top = (counts) =>
+      [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 16);
+    const height = Math.max(1, max.y - min.y + 1);
+    const floorCeiling = min.y + 1;
+    const wallFrom = min.y + Math.floor(height * 0.2);
+    const wallTo = min.y + Math.floor(height * 0.8);
+    const floor = new Map();
+    const wall = new Map();
+    for (const [y, counts] of yCounts) {
+      const target = y <= floorCeiling ? floor : y >= wallFrom && y <= wallTo ? wall : null;
+      if (!target) continue;
+      for (const [short, n] of counts) target.set(short, (target.get(short) ?? 0) + n);
+    }
+    colorBands = { floor: top(floor), wall: top(wall) };
+  }
+
   return {
     format: LITEMATIC_SIGNATURE,
     nbtVersion: num(value.Version, 0),
@@ -258,6 +289,7 @@ export function decodeLitematic(bytes, options = {}) {
     palette,
     regions,
     stats: { topBlocks, distinctBlocks: totals.size },
+    ...(colorBands ? { colorBands } : {}),
     render: {
       decimation,
       pixelBudgetNote: decimation > 1 ? `方块数 ${blockCount.toLocaleString()}，预览按 1/${decimation} 采样` : '',

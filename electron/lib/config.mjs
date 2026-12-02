@@ -5,6 +5,8 @@ import { readJson, writeJson } from './util.mjs';
 import { DEFAULT_TAG_CONFIG, normaliseTagConfig } from './tags.mjs';
 
 const CONFIG_FILE = 'config.json';
+const ENGINES = new Set(['custom', 'library', 'lodestone']);
+const DEFAULT_ENGINE = 'lodestone';
 
 export const DEFAULT_UI = {
   theme: 'dark',
@@ -29,6 +31,8 @@ export function defaultConfig() {
     tags: structuredClone(DEFAULT_TAG_CONFIG),
     /** Copy imported files into the library, or reference the original path. */
     copyImports: true,
+    /** 3D engine used by the detail viewer (Lodestone by default). */
+    engine: DEFAULT_ENGINE,
     ui: { ...DEFAULT_UI },
     lastOpenedId: null,
     firstRunDone: false,
@@ -56,6 +60,7 @@ export class ConfigStore {
       this.data = { ...defaultConfig(), ...loaded };
       this.data.tags = normaliseTagConfig(loaded.tags ?? DEFAULT_TAG_CONFIG);
       this.data.ui = { ...DEFAULT_UI, ...(loaded.ui ?? {}) };
+      this.data.engine = ENGINES.has(loaded.engine) ? loaded.engine : DEFAULT_ENGINE;
       this.data.gameDirs = Array.isArray(loaded.gameDirs) ? loaded.gameDirs.filter(Boolean) : [];
     }
     await mkdir(this.libraryRoot, { recursive: true }).catch(() => {});
@@ -71,9 +76,11 @@ export class ConfigStore {
 
   async update(patch) {
     if (patch && typeof patch === 'object') {
-      this.data = { ...this.data, ...patch };
-      if (patch.tags) this.data.tags = normaliseTagConfig(patch.tags);
-      if (patch.ui) this.data.ui = { ...DEFAULT_UI, ...this.data.ui };
+      const next = { ...patch };
+      if (next.engine !== undefined && !ENGINES.has(next.engine)) delete next.engine;
+      this.data = { ...this.data, ...next };
+      if (next.tags) this.data.tags = normaliseTagConfig(next.tags);
+      if (next.ui) this.data.ui = { ...DEFAULT_UI, ...this.data.ui };
     }
     await this.save();
     return this.data;
@@ -87,6 +94,7 @@ export class ConfigStore {
       gameDirs: this.data.gameDirs,
       tags: this.data.tags,
       copyImports: this.data.copyImports !== false,
+      engine: this.data.engine ?? DEFAULT_ENGINE,
       texturePackId: this.data.texturePackId ?? null,
       ui: this.data.ui,
       lastOpenedId: this.data.lastOpenedId,

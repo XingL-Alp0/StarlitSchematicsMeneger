@@ -267,17 +267,39 @@ npm run dist         # 产出 release/*.exe（NSIS 安装包）
 
 ---
 
-## Lodestone（对照）
+## Lodestone（默认引擎）
 
-`scripts/lodestone-test.mjs` 用 [@mattzh72/lodestone](https://github.com/mattzh72/lodestone)（MIT）渲染同一个 `.litematic`：
+[@mattzh72/lodestone](https://github.com/mattzh72/lodestone)（MIT）是详情页的**默认渲染引擎**：
+「概览 → 3D 预览」右上角可在 `内置 / WASM / Lodestone` 之间切换，选择会写入 `config.json`，
+下次启动保持；Lodestone 直接读 `.litematic` 字节、自带默认资源包，因此**不需要客户端 jar**。
+它只认 2 的幂正方形图集，适配层会把 `2048×1248` 的图集补成 `2048×2048` 再交给渲染器
+（`src/renderer/src/viewer/lodestoneViewer.ts`）。资源包是 Mojang 素材、不入库，
+`npm run dev` / `npm run build` 会由 `scripts/sync-lodestone-pack.mjs` 从 `node_modules` 同步到
+`src/renderer/public/lodestone/`（已 gitignore）。
+
+三个引擎都只用透视相机：正交视角已移除，视角预设只剩方位/俯仰角。
+
+导入时会**自动识别配色方案**并写入元数据：解码器按"地面层 / 墙体层（高度 20%–80%）"统计方块，
+把主导材料归类为木色 / 石材 / 白色 / 地毯，写入 `配色方案` 标签组（`wall_*`、`floor_*`）。
+识别不到明确多数时不打标签，可用「标签」页手工修正。
+
+对照与回归：
 
 ```bash
+# lodestone 自带 loader 的独立渲染（不经应用）
 cd assess/lodestone-test && npm i @mattzh72/lodestone three@0.164.1 && cd ../..
 npx electron scripts/lodestone-test.mjs "samples/红石钟楼___可堆叠时钟.litematic"
+
+# 图集「原样 / 补方」× three 0.164 / 0.187 的四种组合（补方是正确路径）
+npx electron assess/lodestone-test/adapter-check.mjs "samples/红石钟楼___可堆叠时钟.litematic"
+
+# 真机端到端：在应用里依次点 内置 / WASM / Lodestone，校验画布像素、错误浮层、
+# 配色标签与引擎持久化
+node assess/lodestone-test/app-engine-check.mjs
 ```
 
-输出 `verify-out/lodestone.png`。它原生支持 litematic、自带默认资源包；
-方块实体（箱子等）不支持，控制台会报 `builtin/entity` 缺失。
+输出在 `verify-out/lodestone*.png` 与 `verify-out/lodestone-app/`。已知限制：方块实体（箱子等）
+不支持，控制台会报 `builtin/entity` 缺失。
 
 ---
 

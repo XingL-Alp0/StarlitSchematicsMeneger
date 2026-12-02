@@ -2688,7 +2688,44 @@ textarea.input {
   }
 }
 
-/* WASM engine canvas (schematic-renderer) */
+/* Engine switcher (built-in / WASM / Lodestone) */
+.viewer__engines {
+  pointer-events: auto;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 7px;
+  background: rgba(6, 11, 19, 0.72);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.viewer__engines button {
+  height: 18px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.viewer__engines button:hover {
+  color: var(--text-1);
+}
+
+.viewer__engines button.is-on {
+  background: rgba(120, 180, 255, 0.16);
+  color: var(--text-1);
+}
+
+/* WASM / Lodestone engine canvases */
 .viewer__library {
   position: absolute;
   inset: 0;

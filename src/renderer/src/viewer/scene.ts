@@ -15,18 +15,17 @@ export interface ViewPreset {
   label: string;
   azimuth: number;
   elevation: number;
-  ortho: boolean;
 }
 
 export const VIEW_PRESETS: ViewPreset[] = [
-  { key: 'iso', label: '等轴', azimuth: 45, elevation: 30, ortho: true },
-  { key: 'front', label: '正面', azimuth: 0, elevation: 8, ortho: true },
-  { key: 'right', label: '右侧', azimuth: 90, elevation: 8, ortho: true },
-  { key: 'back', label: '背面', azimuth: 180, elevation: 8, ortho: true },
-  { key: 'left', label: '左侧', azimuth: 270, elevation: 8, ortho: true },
-  { key: 'top', label: '俯视', azimuth: 0, elevation: 89, ortho: true },
-  { key: 'high', label: '俯瞰', azimuth: 30, elevation: 55, ortho: false },
-  { key: 'low', label: '虫视', azimuth: 60, elevation: 6, ortho: false },
+  { key: 'iso', label: '等轴', azimuth: 45, elevation: 30 },
+  { key: 'front', label: '正面', azimuth: 0, elevation: 8 },
+  { key: 'right', label: '右侧', azimuth: 90, elevation: 8 },
+  { key: 'back', label: '背面', azimuth: 180, elevation: 8 },
+  { key: 'left', label: '左侧', azimuth: 270, elevation: 8 },
+  { key: 'top', label: '俯视', azimuth: 0, elevation: 89 },
+  { key: 'high', label: '俯瞰', azimuth: 30, elevation: 55 },
+  { key: 'low', label: '虫视', azimuth: 60, elevation: 6 },
 ];
 
 const BG_TOP = 0x0b1220;
@@ -34,12 +33,10 @@ const BG_BOTTOM = 0x161f2f;
 
 export class SceneViewer {
   readonly scene = new THREE.Scene();
-  readonly camera: THREE.OrthographicCamera;
-  readonly perspectiveCamera: THREE.PerspectiveCamera;
+  readonly camera: THREE.PerspectiveCamera;
   readonly renderer: THREE.WebGLRenderer;
   readonly controls: OrbitControls;
   private volume: BuiltVolume | null = null;
-  private ortho = true;
   private grid: THREE.Group;
   private pivot = new THREE.Group();
   private disposedScene = false;
@@ -68,10 +65,8 @@ export class SceneViewer {
     this.renderer.setClearColor(0x000000, 0);
     this.scene.fog = null;
 
-    this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, -20_000, 40_000);
-    this.perspectiveCamera = new THREE.PerspectiveCamera(45, 1, 0.5, 40_000);
+    this.camera = new THREE.PerspectiveCamera(45, 1, 0.5, 40_000);
     this.camera.position.set(120, 90, 120);
-    this.perspectiveCamera.position.set(120, 90, 120);
 
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = true;
@@ -144,18 +139,11 @@ export class SceneViewer {
   }
 
   /**
-   * Zoom in/out without the wheel. Orthographic cameras change `zoom`, the
-   * perspective one dollies along the view direction.
+   * Zoom in/out without the wheel: dolly along the view direction.
    * @param {number} factor >1 zooms in
    */
   zoomBy(factor: number) {
-    if (this.ortho) {
-      const cam = this.camera;
-      cam.zoom = THREE.MathUtils.clamp(cam.zoom * factor, 0.05, 80);
-      cam.updateProjectionMatrix();
-      return;
-    }
-    const cam = this.perspectiveCamera;
+    const cam = this.camera;
     const dir = new THREE.Vector3().subVectors(cam.position, this.controls.target);
     const distance = THREE.MathUtils.clamp(dir.length() / factor, 1, this.fitDistance * 20);
     cam.position.copy(this.controls.target).addScaledVector(dir.normalize(), distance);
@@ -165,26 +153,6 @@ export class SceneViewer {
 
   /** Reset zoom to "fit the model". */
   resetZoom() {
-    this.camera.zoom = 1;
-    this.camera.updateProjectionMatrix();
-    this.fitToBox();
-  }
-
-  get isOrtho() {
-    return this.ortho;
-  }
-
-  setProjection(ortho: boolean) {
-    if (this.ortho === ortho) return;
-    const dir = new THREE.Vector3().subVectors(this.controls.object.position, this.controls.target);
-    const distance = dir.length() || this.fitDistance;
-    dir.normalize();
-    this.ortho = ortho;
-    const cam = ortho ? this.camera : this.perspectiveCamera;
-    cam.position.copy(this.controls.target).addScaledVector(dir, ortho ? Math.max(distance, this.fitDistance) : distance);
-    cam.lookAt(this.controls.target);
-    this.controls.object = cam;
-    this.controls.update();
     this.fitToBox();
   }
 
@@ -229,9 +197,7 @@ export class SceneViewer {
   }
 
   applyPreset(preset: ViewPreset) {
-    const cam = preset.ortho ? this.camera : this.perspectiveCamera;
-    this.ortho = preset.ortho;
-    this.controls.object = cam;
+    const cam = this.camera;
     const az = THREE.MathUtils.degToRad(preset.azimuth);
     const el = THREE.MathUtils.degToRad(preset.elevation);
     const radius = Math.max(1, this.fitDistance);
@@ -253,31 +219,19 @@ export class SceneViewer {
     const radius = box ? Math.max(1, box.frame.radius) : Math.max(1, Math.hypot(size.x, size.y, size.z) / 2);
     this.fitDistance = radius * 3.2;
     const aspect = this.aspect();
-    const cam = this.ortho ? this.camera : this.perspectiveCamera;
+    const cam = this.camera;
     const dir = new THREE.Vector3().subVectors(this.controls.object.position, this.controls.target);
     if (dir.lengthSq() < 1e-6) dir.set(1, 1, 1);
     dir.normalize();
 
-    if (this.ortho) {
-      const halfH = radius * margin;
-      const halfW = halfH * aspect;
-      this.camera.left = -halfW;
-      this.camera.right = halfW;
-      this.camera.top = halfH;
-      this.camera.bottom = -halfH;
-      this.camera.near = -this.fitDistance * 8;
-      this.camera.far = this.fitDistance * 8;
-      this.camera.updateProjectionMatrix();
-      this.controls.object.position.copy(dir.multiplyScalar(this.fitDistance));
-    } else {
-      const fov = THREE.MathUtils.degToRad(this.perspectiveCamera.fov);
-      const distance = (radius * margin) / Math.sin(fov / 2);
-      this.perspectiveCamera.aspect = aspect;
-      this.perspectiveCamera.near = Math.max(0.5, distance / 400);
-      this.perspectiveCamera.far = distance * 8;
-      this.perspectiveCamera.updateProjectionMatrix();
-      this.controls.object.position.copy(dir.multiplyScalar(distance));
-    }
+    const fov = THREE.MathUtils.degToRad(cam.fov);
+    const distance = (radius * margin) / Math.sin(fov / 2);
+    cam.aspect = aspect;
+    cam.near = Math.max(0.5, distance / 400);
+    cam.far = distance * 8;
+    cam.updateProjectionMatrix();
+    this.controls.object.position.copy(dir.multiplyScalar(distance));
+
     cam.position.copy(this.controls.object.position);
     this.controls.target.set(0, 0, 0);
     cam.lookAt(this.controls.target);
@@ -295,15 +249,13 @@ export class SceneViewer {
     const w = Math.max(1, this.canvas.clientWidth);
     const h = Math.max(1, this.canvas.clientHeight);
     this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    this.perspectiveCamera.aspect = w / h;
-    this.perspectiveCamera.updateProjectionMatrix();
     if (this.needsFit) this.fitToBox();
   }
 
   renderNow() {
-    const cam = this.ortho ? this.camera : this.perspectiveCamera;
-    this.renderer.render(this.scene, cam);
+    this.renderer.render(this.scene, this.camera);
   }
 
   toDataURL(): string {

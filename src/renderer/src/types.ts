@@ -219,6 +219,8 @@ export interface AppConfig {
   gameDirs: Array<{ path: string; label: string; addedAt?: string }>;
   tags: TagConfig;
   copyImports: boolean;
+  /** 3D engine for the detail viewer; defaults to Lodestone. */
+  engine: 'custom' | 'library' | 'lodestone';
   ui: {
     theme: string;
     sort: string;

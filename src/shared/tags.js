@@ -289,12 +289,105 @@ export function projectionFacts(p) {
   };
 }
 
+/* ------------------------------------------------------------------ */
+/* Colour scheme detection                                             */
+/* ------------------------------------------------------------------ */
+
+const WOOD_RE = /^(stripped_)?(oak|spruce|birch|jungle|acacia|dark_oak|mangrove|cherry|pale_oak|bamboo|crimson|warped)(_|$)/;
+const CARPET_RE = /(_carpet$|^carpet$|_wool$|^wool$)/;
+const WHITE_RE = /(quartz|white_|^snow|calcite|diorite|bone_block)/;
+const STONE_RE = /(stone|deepslate|andesite|granite|tuff|basalt|blackstone|brick|sandstone|terracotta|cobbl|mud_|prismarine|purpur)/;
+
+/**
+ * Coarse material family of a block, used to read the build's colour scheme.
+ * @param {string} short block id without the `minecraft:` prefix
+ * @returns {'wood' | 'stone' | 'white' | 'carpet' | null}
+ */
+export function blockMaterial(short) {
+  const name = String(short ?? '').replace(/^minecraft:/, '');
+  if (!name) return null;
+  if (CARPET_RE.test(name)) return 'carpet';
+  if (WOOD_RE.test(name)) return 'wood';
+  if (WHITE_RE.test(name)) return 'white';
+  if (STONE_RE.test(name)) return 'stone';
+  return null;
+}
+
+/** Dominant material family of a band, or null when nothing clearly wins. */
+function dominantFamily(counts) {
+  const scores = new Map();
+  let total = 0;
+  for (const [short, count] of counts ?? []) {
+    const family = blockMaterial(short);
+    if (!family || !count) continue;
+    total += count;
+    scores.set(family, (scores.get(family) ?? 0) + count);
+  }
+  let best = null;
+  let bestCount = 0;
+  for (const [family, count] of scores) {
+    if (count > bestCount) {
+      best = family;
+      bestCount = count;
+    }
+  }
+  // Without a clear majority the guess would be noise, so leave it untagged.
+  if (!best || total === 0 || bestCount / total < 0.34) return null;
+  return best;
+}
+
+/**
+ * Turn the per-band block counts collected by `decodeLitematic` into the
+ * 配色方案 tag ids (`wall_*` / `floor_*`).
+ *
+ * @param {{ wall?: Array<[string, number]>, floor?: Array<[string, number]> }} [bands]
+ * @returns {{ wall?: string, floor?: string } | null}
+ */
+export function colorTagsFromBands(bands) {
+  const wall = dominantFamily(bands?.wall);
+  const floor = dominantFamily(bands?.floor);
+  const tags = {};
+  if (wall === 'wood') tags.wall = 'wall_wood';
+  else if (wall === 'stone') tags.wall = 'wall_stone';
+  else if (wall === 'white') tags.wall = 'wall_white';
+  if (floor === 'wood') tags.floor = 'floor_wood';
+  else if (floor === 'carpet') tags.floor = 'floor_carpet';
+  else if (floor === 'stone' || floor === 'white') tags.floor = 'floor_stone';
+  return Object.keys(tags).length > 0 ? tags : null;
+}
+
+/** Id of the 配色方案 group (matched by its `wall_*` / `floor_*` tags). */
+export function colorGroupId(categories, categoryId) {
+  const scoped = (categories ?? []).filter((c) => c.id === categoryId);
+  const pools = scoped.length > 0 ? [scoped, categories ?? []] : [categories ?? []];
+  for (const pool of pools) {
+    for (const category of pool) {
+      for (const group of category.groups ?? []) {
+        if ((group.tags ?? []).some((t) => /^(wall_|floor_)/.test(t.id))) return group.id;
+      }
+    }
+  }
+  return undefined;
+}
+
+/** Merge detected colour tags into a suggestion map (idempotent). */
+export function withColorTags(suggestions, doc, categories, categoryId) {
+  const detected = colorTagsFromBands(doc?.colorBands);
+  if (!detected) return suggestions;
+  const groupId = colorGroupId(categories, categoryId);
+  if (!groupId) return suggestions;
+  const ids = [...new Set([(detected.wall), (detected.floor)].filter(Boolean))];
+  if (ids.length === 0) return suggestions;
+  const merged = { ...(suggestions ?? {}) };
+  merged[groupId] = [...new Set([...(merged[groupId] ?? []), ...ids])];
+  return merged;
+}
+
 /**
  * Suggest tags for a projection based on the rule set.
  * Only the groups of `categoryId` are considered, so tag ids from different
  * categories (which may share a group id such as `size`) never mix.
- */
-export function suggestTags(categories, projection, categoryId) {
+ */export function suggestTags(categories, projection, categoryId) {
   const facts = projectionFacts(projection);
   const result = {};
   const walk = (nodes) => {

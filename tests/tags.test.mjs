@@ -3,12 +3,16 @@ import test from 'node:test';
 import {
   DEFAULT_TAG_CONFIG,
   applySizeThresholds,
+  blockMaterial,
   buildDefaultCategories,
+  colorGroupId,
+  colorTagsFromBands,
   evalRule,
   normaliseTagConfig,
   projectionFacts,
   sizeRuleTags,
   suggestTags,
+  withColorTags,
   TAG_SCHEMA_VERSION,
 } from '../src/shared/tags.js';
 
@@ -105,3 +109,48 @@ test('applySizeThresholds rewrites every size group', () => {
     assert.match(group.tags[0].label, /50/);
   }
 });
+
+test('blockMaterial groups blocks into colour-scheme families', () => {
+  assert.equal(blockMaterial('oak_planks'), 'wood');
+  assert.equal(blockMaterial('stripped_dark_oak_log'), 'wood');
+  assert.equal(blockMaterial('stone_bricks'), 'stone');
+  assert.equal(blockMaterial('deepslate_tiles'), 'stone');
+  assert.equal(blockMaterial('smooth_quartz'), 'white');
+  assert.equal(blockMaterial('white_concrete'), 'white');
+  assert.equal(blockMaterial('red_carpet'), 'carpet');
+  assert.equal(blockMaterial('minecraft:red_wool'), 'carpet');
+  assert.equal(blockMaterial('glass'), null);
+});
+
+test('colorTagsFromBands reads a wooden house with a stone base', () => {
+  const tags = colorTagsFromBands({
+    wall: [['oak_planks', 400], ['spruce_planks', 120], ['glass', 40]],
+    floor: [['stone_bricks', 90], ['oak_planks', 10]],
+  });
+  assert.deepEqual(tags, { wall: 'wall_wood', floor: 'floor_stone' });
+});
+
+test('colorTagsFromBands ignores bands without a clear majority', () => {
+  assert.equal(colorTagsFromBands({ wall: [['glass', 50], ['ladder', 20]], floor: [] }), null);
+  assert.equal(colorTagsFromBands(undefined), null);
+  // Two competing families: the larger one wins, it is not a coin flip.
+  assert.deepEqual(
+    colorTagsFromBands({ wall: [['stone_bricks', 60], ['oak_planks', 30]], floor: [] }),
+    { wall: 'wall_stone' },
+  );
+});
+
+test('withColorTags writes into the category colour group', () => {
+  const categories = structuredClone(buildDefaultCategories());
+  const groupId = colorGroupId(categories, 'building');
+  assert.ok(groupId, 'no colour group found');
+  const merged = withColorTags(
+    { 'building:size': ['size_medium'] },
+    { colorBands: { wall: [['oak_planks', 50]], floor: [['red_carpet', 20]] } },
+    categories,
+    'building',
+  );
+  assert.deepEqual(merged['building:size'], ['size_medium']);
+  assert.deepEqual(merged[groupId], ['wall_wood', 'floor_carpet']);
+});
+

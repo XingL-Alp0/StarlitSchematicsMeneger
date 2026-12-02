@@ -18,7 +18,7 @@ import {
   writeFileAtomic,
   writeJson,
 } from './util.mjs';
-import { suggestTags } from './tags.mjs';
+import { suggestTags, withColorTags } from './tags.mjs';
 
 const INFO_FILE = 'info.json';
 const MAIN_FILE = 'main.litematic';
@@ -171,7 +171,7 @@ export class LibraryService {
     if (raw.length === 0) throw new Error('文件为空');
     const hash = md5(raw);
     const inflated = inflateIfNeeded(raw);
-    const doc = decodeLitematic(inflated);
+    const doc = decodeLitematic(inflated, { colorHints: true });
     const copy = copyOverride ?? this.config.data.copyImports !== false;
 
     if (intoId) {
@@ -230,9 +230,14 @@ export class LibraryService {
       favorite: false,
       removed: false,
     };
-    const auto = suggestTags(
+    const auto = withColorTags(
+      suggestTags(
+        this.config.data.tags.categories,
+        { size: doc.size, totalVolume: doc.totalVolume, totalBlocks: doc.totalBlocks },
+        info.mainCategory,
+      ),
+      doc,
       this.config.data.tags.categories,
-      { size: doc.size, totalVolume: doc.totalVolume, totalBlocks: doc.totalBlocks },
       info.mainCategory,
     );
     info.tags = { ...auto, ...(tags ?? {}) };
@@ -355,7 +360,12 @@ export class LibraryService {
       versions,
       updatedAt: nowStamp(),
     };
-    const auto = suggestTags(this.config.data.tags.categories, next);
+    const auto = withColorTags(
+      suggestTags(this.config.data.tags.categories, next),
+      doc,
+      this.config.data.tags.categories,
+      next.mainCategory,
+    );
     next.tags = { ...auto, ...next.tags };
     delete next.dir;
     delete next.mainPath;

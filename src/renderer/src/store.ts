@@ -5,6 +5,11 @@ import { registerPackColors } from '@shared/colors.js';
 
 export type ViewKey = 'library' | 'games' | 'tags' | 'settings';
 export type SortKey = 'addtime_desc' | 'addtime_asc' | 'name_asc' | 'blocks_desc' | 'size_desc' | 'volume_desc';
+export type Engine = 'custom' | 'library' | 'lodestone';
+
+const ENGINES: readonly Engine[] = ['custom', 'library', 'lodestone'];
+const isEngine = (value: unknown): value is Engine =>
+  typeof value === 'string' && (ENGINES as readonly string[]).includes(value);
 
 export interface Filters {
   search: string;
@@ -209,7 +214,7 @@ export const useApp = create<State>((set, get) => ({
   filters: emptyFilters,
   sort: 'addtime_desc',
   selectedId: null,
-  engine: 'custom',
+  engine: 'lodestone',
   checkedIds: [],
   batchMode: false,
   detailOpen: false,
@@ -242,6 +247,7 @@ export const useApp = create<State>((set, get) => ({
       set({
         config,
         ready: true,
+        engine: isEngine(config.engine) ? config.engine : 'lodestone',
         sort: (config.ui?.sort as SortKey) ?? 'addtime_desc',
         filters: { ...emptyFilters, category: config.ui?.lastCategory || config.tags.defaultCategory || '' },
       });
@@ -620,6 +626,9 @@ export const useApp = create<State>((set, get) => ({
 
   setEngine(engine) {
     set({ engine });
+    // Persist the choice: Lodestone is the default, but the user's pick wins
+    // on the next launch.
+    void window.starlit.config.update({ engine }).then((config) => set({ config })).catch(() => {});
   },
 
   async deleteProjection(id) {

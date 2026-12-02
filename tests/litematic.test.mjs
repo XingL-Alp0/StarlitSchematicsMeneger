@@ -57,6 +57,32 @@ test('decode a tiny litematic (gzip + uncompressed)', () => {
   assert.equal(doc2.totalBlocks, doc.totalBlocks);
 });
 
+test('colorHints separates the floor band from the wall band', () => {
+  // 4x6x4 shell: stone floor, oak walls, glass windows.
+  const size = { x: 4, y: 6, z: 4 };
+  const palette = ['minecraft:air', 'minecraft:stone_bricks', 'minecraft:oak_planks', 'minecraft:glass'];
+  const indices = new Array(size.x * size.y * size.z).fill(0);
+  const at = (x, y, z) => x + z * size.x + y * size.x * size.z;
+  for (let x = 0; x < size.x; x += 1) {
+    for (let z = 0; z < size.z; z += 1) {
+      indices[at(x, 0, z)] = 1; // stone floor
+      for (let y = 1; y < size.y; y += 1) {
+        const edge = x === 0 || z === 0 || x === size.x - 1 || z === size.z - 1;
+        if (!edge) continue;
+        indices[at(x, y, z)] = y === 3 ? 3 : 2; // glass strip, oak walls
+      }
+    }
+  }
+  const nbt = encodeTestLitematic({ size, palette, indices });
+  const doc = decodeLitematic(nbt, { colorHints: true });
+  assert.ok(doc.colorBands, 'no colour bands');
+  assert.equal(doc.colorBands.floor[0][0], 'stone_bricks');
+  assert.equal(doc.colorBands.wall[0][0], 'oak_planks');
+
+  // The hint pass is opt-in, so the preview path never pays for it.
+  assert.equal(decodeLitematic(nbt).colorBands, undefined);
+});
+
 test('negative region size normalises origin', () => {
   const size = { x: -3, y: 1, z: 1 };
   const palette = ['minecraft:stone'];

@@ -21,6 +21,10 @@
     {
       "from": "LICENSE.GPL",
       "to": "LICENSE.GPL"
+    },
+    {
+      "from": "NOTICE",
+      "to": "NOTICE"
     }
   ],
   "win": {

@@ -1,33 +1,3 @@
-Starlit 投影管理器 (StarlitSchematicsManager)
-Copyright (C) 2026 Starlit
-
-This program is free software: you can redistribute it and/or modify it under
-the terms of the GNU Lesser General Public License as published by the Free
-Software Foundation, either version 3 of the License, or (at your option) any
-later version.
-
-This program is distributed in the hope that it will be useful, but WITHOUT ANY
-WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
-PARTICULAR PURPOSE. See the GNU Lesser General Public License for more details.
-
-You should have received a copy of the GNU Lesser General Public License and of
-the GNU General Public License along with this program. If not, see
-<https://www.gnu.org/licenses/>.
-
-The GNU Lesser General Public License version 3 incorporates the terms of the
-GNU General Public License version 3 by reference, so both texts are included:
-
-  - LICENSE      — GNU LGPL v3 (this file, below)
-  - LICENSE.GPL  — GNU GPL v3
-
-Bundled third-party components keep their own licenses (both MIT, compatible
-with the LGPL):
-
-  - @mattzh72/lodestone 0.6.0 — MIT — https://github.com/mattzh72/lodestone
-  - three.js — MIT — https://github.com/mrdoob/three.js
-
--------------------------------------------------------------------------------
-
                    GNU LESSER GENERAL PUBLIC LICENSE
                        Version 3, 29 June 2007
 

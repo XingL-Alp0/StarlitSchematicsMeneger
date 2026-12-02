@@ -1,0 +1,15 @@
+﻿GNU AFFERO GENERAL PUBLIC LICENSE
+Version 3, 19 November 2007
+
+This project bundles and uses the following AGPL-3.0-only component:
+
+  - schematic-renderer 1.6.1
+    https://github.com/Schem-at/schematic-renderer
+    Copyright (c) its authors, licensed AGPL-3.0-only
+
+Because this application links against that library, the application as a
+whole is distributed under the GNU Affero General Public License, version 3.
+
+Full license text: https://www.gnu.org/licenses/agpl-3.0.txt
+
+Source code for this application is available from the project repository.

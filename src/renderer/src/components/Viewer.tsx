@@ -89,6 +89,11 @@ export function Viewer({ doc, loading, onCapture, onReady }: Props) {
 
   useEffect(() => {
     if (!canvasRef.current) return;
+    if (engine === 'library') {
+      viewerRef.current?.dispose();
+      viewerRef.current = null;
+      return;
+    }
     let viewer: SceneViewer;
     try {
       viewer = new SceneViewer(canvasRef.current);

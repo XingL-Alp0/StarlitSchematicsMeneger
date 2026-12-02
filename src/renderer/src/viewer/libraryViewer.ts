@@ -15,6 +15,8 @@ export interface LibraryViewerOptions {
 }
 
 export class LibraryViewer {
+  /** Diagnostic state, exposed on `window.__LIB_ENGINE__` while integrating. */
+  debug: Record<string, unknown> = {};
   private renderer: SchematicRenderer | null = null;
   private ready: Promise<void> | null = null;
   private initDone: Promise<void> | null = null;
@@ -30,6 +32,8 @@ export class LibraryViewer {
   /** Boot the engine once per canvas. */
   start(): Promise<void> {
     if (this.ready) return this.ready;
+    (window as unknown as { __LIB_ENGINE__?: unknown }).__LIB_ENGINE__ = this.debug;
+    (window as unknown as { __LIB_VIEWER__?: unknown }).__LIB_VIEWER__ = this;
     this.initDone = new Promise<void>((resolve) => {
       this.resolveInit = resolve;
     });
@@ -52,8 +56,18 @@ export class LibraryViewer {
         wasmMeshBuilderOptions: { enabled: true },
         callbacks: {
           onRendererInitialized: () => {
+            this.debug.initialized = true;
             this.resolveInit?.();
             this.options.onReady?.();
+          },
+          onSchematicLoaded: (name: string) => {
+            this.debug.loaded = name;
+          },
+          onSchematicRendered: (name: string) => {
+            this.debug.rendered = name;
+          },
+          onLoadingProgress: (_file: File, progress: number) => {
+            this.debug.progress = progress;
           },
         },
       } as never);
@@ -86,13 +100,25 @@ export class LibraryViewer {
     if (!this.renderer || this.disposed) return;
     const manager = this.renderer.schematicManager;
     if (!manager) throw new Error('渲染器未完成初始化');
+    this.debug.hasManager = true;
     await manager.removeAllSchematics();
-    await manager.loadSchematic(name, buffer, undefined, {
-      onProgress: (p) => {
-        if (p.stage === 'mesh_building' && p.progress >= 1) this.renderer?.setCameraMode('isometric');
-      },
-    });
+    this.debug.loading = name;
+    try {
+      await manager.loadSchematic(name, buffer, undefined, {
+        onProgress: (p) => {
+          this.debug.stage = p.stage;
+          this.debug.stageProgress = p.progress;
+        },
+      });
+      this.debug.loadResolved = true;
+    } catch (err) {
+      this.debug.loadError = err instanceof Error ? err.message : String(err);
+      throw err;
+    }
+    this.debug.schematics = manager.schematics?.size ?? -1;
+    this.debug.dimensions = manager.schematicRenderer?.getSchematicDimensions?.(name) ?? null;
     this.renderer.setCameraMode('isometric');
+    this.renderer.cameraManager?.focusOnSchematics?.({ animationDuration: 0 });
     this.renderer.invalidate?.();
   }
 

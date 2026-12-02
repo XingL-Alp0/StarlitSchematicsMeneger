@@ -258,6 +258,15 @@ npm run dist         # 产出 release/*.exe（NSIS 安装包）
 
 ---
 
+## 许可
+
+本项目使用 [schematic-renderer](https://github.com/Schem-at/schematic-renderer)（AGPL-3.0-only）作为 3D 渲染引擎，
+因此整体按 **AGPL-3.0** 分发，详见 LICENSE。
+
+自研渲染引擎的实现保留在 custom-engine 分支。
+
+---
+
 ## 兼容性说明
 
 缩略图记录了生成它的渲染版本（	humbRev），升级后旧图会自动重烘，不会继续显示修复前的错误预览。

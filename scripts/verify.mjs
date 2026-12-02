@@ -446,6 +446,21 @@ try {
     })`);
     report.checks.push({ name: "libraryEngine", value: { mounted: up, ...JSON.parse(state) } });
     log("libraryEngine", state);
+    // Ask the engine itself for a frame: distinguishes "not rendered" from
+    // "rendered but the page screenshot misses it".
+    const engineShot = await cdp.eval(`(async () => {
+      try {
+        const url = await window.__LIB_VIEWER__.screenshot(320, 220);
+        return { ok: Boolean(url), bytes: url ? url.length : 0, head: url ? url.slice(0, 32) : null };
+      } catch (e) {
+        return { error: String(e && e.message || e) };
+      }
+    })()`);
+    log("libraryEngineShot", JSON.stringify(engineShot));
+    log(
+      "libraryEngineDebug",
+      await cdp.eval(`JSON.stringify(window.__LIB_ENGINE__ ?? {})`),
+    );
     await cdp.shot(join(shotsDir, "20-library-engine.png"));
     await cdp.eval(`__STARLIT__.useApp.getState().setEngine("custom")`);
     await wait(500);

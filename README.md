@@ -267,6 +267,22 @@ npm run dist         # 产出 release/*.exe（NSIS 安装包）
 
 ---
 
+## WebSchematics（可行性对照）
+
+`scripts/schem-export.mjs` 把解码后的 litematic 转成 Sponge `.schem`（v3 嵌套布局，
+或 WebSchematics 需要的 v2 扁平布局）；`scripts/webschematics-test.mjs` 用它 + 用户 jar
+自建资源服务，在 Electron 里调用 WebSchematics 渲染：
+
+```bash
+git clone --depth 1 https://github.com/WiIIiam278/WebSchematics.git assess/webschematics
+npx electron scripts/webschematics-test.mjs "samples/街灯___小品.litematic"
+```
+
+结论：WebSchematics（Apache-2.0，已归档）**可以调用**，但它只读 `.schem`，
+且资源请求路径需要按它的约定对齐（目前只出线框）。
+
+---
+
 ## 对照测试（参考实现）
 
 `scripts/ref-viewer.mjs` 会用 [EndingCredits/litematic-viewer](https://github.com/EndingCredits/litematic-viewer)（基于 Deepslate）

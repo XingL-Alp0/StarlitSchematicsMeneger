@@ -25,3 +25,6 @@ assess/water-fixture/
 
 # third-party reference material kept out of the repo
 assess/code_models_ref.rs
+
+# reference viewer clone (node scripts/ref-viewer.mjs)
+assess/litematic-viewer/

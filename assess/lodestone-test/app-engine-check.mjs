@@ -1,11 +1,13 @@
 /**
  * End-to-end check of the detail viewer's engine switch inside the real app.
  *
- *   node assess/lodestone-test/app-engine-check.mjs
+ *   node assess/lodestone-test/app-engine-check.mjs [--exe <packaged.exe>] [--jar <client.jar>]
  *
  * Imports two samples into a throwaway profile, then drives the UI through CDP:
  * selects a projection, switches between Lodestone / WASM / built-in, and
  * reports the DOM error overlay plus canvas pixel coverage for each engine.
+ * With `--jar` a texture pack is built from that client jar first, which is what
+ * the WASM engine needs to produce a textured frame.
  */
 import { spawn } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync, existsSync } from 'node:fs';
@@ -19,9 +21,14 @@ const root = resolve(import.meta.dirname, '../..');
 const exeIndex = process.argv.indexOf('--exe');
 /** Optional: drive a packaged build instead of the dev checkout. */
 const packagedExe = exeIndex >= 0 ? resolve(process.argv[exeIndex + 1]) : null;
+const jarIndex = process.argv.indexOf('--jar');
+/** Optional: build a texture pack from this client jar before rendering. */
+const textureJar = jarIndex >= 0 ? resolve(process.argv[jarIndex + 1]) : null;
 const outDir = join(root, 'verify-out/lodestone-app');
 const userData = join(outDir, 'userdata');
 const port = 9500 + Math.floor(Math.random() * 300);
+
+if (textureJar && !existsSync(textureJar)) throw new Error(`missing jar: ${textureJar}`);
 
 rmSync(userData, { recursive: true, force: true });
 mkdirSync(userData, { recursive: true });
@@ -146,6 +153,26 @@ try {
   await waitFor(cdp, 'Boolean(window.starlit && window.__STARLIT__)');
   await cdp.eval('window.starlit.config.update({ firstRunDone: true, copyImports: true })');
 
+  if (textureJar) {
+    const pack = await cdp.eval(`(async () => {
+      const started = performance.now();
+      const payload = await window.starlit.packs.import(${JSON.stringify(textureJar)});
+      await __STARLIT__.useApp.getState().loadPack();
+      const active = await window.starlit.packs.active();
+      return {
+        name: payload?.meta?.name ?? null,
+        minecraftVersion: payload?.meta?.minecraftVersion ?? null,
+        blocks: payload?.meta?.stats?.blocks ?? null,
+        textures: payload?.meta?.stats?.textures ?? null,
+        atlas: payload?.meta?.atlas ?? null,
+        activeId: active?.meta?.id ?? null,
+        ms: Math.round(performance.now() - started),
+      };
+    })()`);
+    console.log('[pack]', JSON.stringify(pack));
+    await wait(1200);
+  }
+
   const imported = await cdp.eval(
     `(async () => {
       const res = await window.starlit.library.import(${JSON.stringify(samples)}, {});
@@ -199,6 +226,13 @@ try {
       pills: [...document.querySelectorAll('.viewer__hud-top .viewer__pill')].map((n) => n.innerText.trim()),
       engines: [...document.querySelectorAll('.viewer__engines button')].map((n) => n.innerText.trim() + (n.classList.contains('is-on') ? '*' : '')),
       errText: err?.textContent?.trim() ?? null,
+      libDebug: (() => {
+        try {
+          return JSON.parse(JSON.stringify(window.__LIB_ENGINE__ ?? null));
+        } catch {
+          return String(window.__LIB_ENGINE__ ?? null);
+        }
+      })(),
     };
   })()`;
 

@@ -267,6 +267,20 @@ npm run dist         # 产出 release/*.exe（NSIS 安装包）
 
 ---
 
+## 对照测试（参考实现）
+
+`scripts/ref-viewer.mjs` 会用 [EndingCredits/litematic-viewer](https://github.com/EndingCredits/litematic-viewer)（基于 Deepslate）
+把同一个 `.litematic` 渲染成 PNG，用来和我们自己的渲染结果做对照：
+
+```bash
+git clone --depth 1 https://github.com/EndingCredits/litematic-viewer.git assess/litematic-viewer
+npx electron scripts/ref-viewer.mjs "samples/红石钟楼___可堆叠时钟.litematic"
+```
+
+输出在 `verify-out/ref-*.png`。该仓库没有声明许可证，因此只用于本地对照，不引入其代码。
+
+---
+
 ## 兼容性说明
 
 缩略图记录了生成它的渲染版本（	humbRev），升级后旧图会自动重烘，不会继续显示修复前的错误预览。

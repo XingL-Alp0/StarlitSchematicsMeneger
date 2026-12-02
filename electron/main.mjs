@@ -161,6 +161,11 @@ function registerIpc() {
   handle('library:list', () => library.list().then((items) => items.map((i) => library.stripInfo(i))));
   handle('library:get', (_e, id) => library.get(id).then((i) => library.stripInfo(i)));
   handle('library:doc', (_e, id) => library.loadDoc(id));
+  // Raw bytes of the current main file, for the WASM mesh builder.
+  handle('library:rawFile', async (_e, id) => {
+    const buf = await library.readMain(id);
+    return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+  });
   handle('library:import', (_e, paths, options) => importPaths(paths, options));
   handle('library:addVersion', async (_e, id, sourcePath, options = {}) => {
     const doc = await library.parseFile(sourcePath);
@@ -296,6 +301,14 @@ function registerIpc() {
 
   /* texture packs ------------------------------------------------- */
   handle('pack:list', async () => ({ packs: await texturePacks.list(), active: await texturePacks.activeMeta() }));
+  // Raw jar of the active pack, so the WASM renderer can build its own atlas.
+  handle('pack:jarBytes', async () => {
+    const meta = await texturePacks.activeMeta();
+    if (!meta?.jarPath) return null;
+    const buf = await readFile(meta.jarPath);
+    return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+  });
+
   handle('pack:active', async () => {
     const payload = await texturePacks.loadActive();
     if (!payload) return null;

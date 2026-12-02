@@ -407,6 +407,50 @@ try {
     await wait(200);
   }
 
+  // WASM engine (schematic-renderer) smoke test.
+  {
+    await cdp.eval(`(async () => {
+      await __STARLIT__.useApp.getState().reloadLibrary();
+      const s = __STARLIT__.useApp.getState();
+      const first = s.projections.find((p) => !p.mainMissing);
+      if (first) await s.select(first.id);
+      s.setEngine("library");
+    })()`);
+    log(
+      "libraryEngineProbe",
+      await cdp.eval(`(async () => {
+        const out = {};
+        try {
+          const active = await window.starlit.packs.active();
+          out.meta = active?.meta ?? null;
+        } catch (e) { out.activeErr = String(e && e.message || e); }
+        try {
+          const jar = await window.starlit.packs.jarBytes();
+          out.jarBytes = jar ? jar.byteLength : null;
+        } catch (e) { out.jarErr = String(e && e.message || e); }
+        try {
+          const id = __STARLIT__.useApp.getState().selectedId;
+          out.selectedId = id ?? null;
+          const raw = await window.starlit.library.rawFile(id);
+          out.rawBytes = raw ? raw.byteLength : null;
+        } catch (e) { out.rawErr = String(e && e.message || e); }
+        return JSON.stringify(out);
+      })()`),
+    );
+    const up = await waitFor(cdp, 'Boolean(document.querySelector(".viewer__library"))', 10000);
+    await wait(9000);
+    const state = await cdp.eval(`JSON.stringify({
+      canvas: Boolean(document.querySelector(".viewer__library")),
+      w: document.querySelector(".viewer__library")?.width ?? 0,
+      h: document.querySelector(".viewer__library")?.height ?? 0,
+    })`);
+    report.checks.push({ name: "libraryEngine", value: { mounted: up, ...JSON.parse(state) } });
+    log("libraryEngine", state);
+    await cdp.shot(join(shotsDir, "20-library-engine.png"));
+    await cdp.eval(`__STARLIT__.useApp.getState().setEngine("custom")`);
+    await wait(500);
+  }
+
   // "Double-click a .litematic": the app must surface the import dialog by itself.
   // Must run before the game-import dialog, which takes over the import surface.
   if (openFileArg) {

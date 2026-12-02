@@ -2687,3 +2687,12 @@ textarea.input {
     grid-template-columns: 1fr;
   }
 }
+
+/* WASM engine canvas (schematic-renderer) */
+.viewer__library {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}

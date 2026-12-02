@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { LibraryViewer } from '../viewer/libraryViewer';
 import { Icon } from './Icon';
 import { SceneViewer, VIEW_PRESETS, type ViewPreset } from '../viewer/scene';
 import type { LitematicDoc } from '../types';
@@ -26,6 +27,41 @@ export function Viewer({ doc, loading, onCapture, onReady }: Props) {
   const packId = activePack?.meta.id ?? null;
   const [fullscreen, setFullscreen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const libCanvasRef = useRef<HTMLCanvasElement>(null);
+  const hostRef = useRef<LibraryViewer | null>(null);
+  const engine = useApp((s) => s.engine);
+  const setEngine = useApp((s) => s.setEngine);
+
+  // The WASM engine (schematic-renderer) owns its own canvas and render loop.
+  useEffect(() => {
+    if (engine !== 'library') {
+      hostRef.current?.dispose();
+      hostRef.current = null;
+      return;
+    }
+    const canvas = libCanvasRef.current;
+    if (!canvas) return;
+    const host = new LibraryViewer(canvas, { backgroundColor: 0x0b1220 });
+    hostRef.current = host;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const jar = await window.starlit.packs.jarBytes();
+        if (jar && !cancelled) host.addPack(new Blob([jar]));
+        const id = useApp.getState().selectedId;
+        if (!id || cancelled) return;
+        const bytes = await window.starlit.library.rawFile(id);
+        if (!cancelled) await host.load(id, bytes);
+      } catch (err) {
+        if (!cancelled) setError(err instanceof Error ? err.message : String(err));
+      }
+    })();
+    return () => {
+      cancelled = true;
+      host.dispose();
+      hostRef.current = null;
+    };
+  }, [engine, doc, packId]);
 
   // Fullscreen on the viewer container keeps the same WebGL context alive.
   useEffect(() => {
@@ -131,6 +167,9 @@ export function Viewer({ doc, loading, onCapture, onReady }: Props) {
   return (
     <div>
       <div className="viewer" ref={wrapRef}>
+        {engine === 'library' ? (
+          <canvas ref={libCanvasRef} className="viewer__library" />
+        ) : null}
         <canvas ref={canvasRef} />
         {busy ? (
           <div className="viewer__loading">

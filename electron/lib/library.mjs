@@ -137,6 +137,16 @@ export class LibraryService {
     return { ...doc, hash: md5(buf) };
   }
 
+  /** Raw bytes of the current main.litematic (used by the WASM renderer). */
+  async readMain(id) {
+    const info = await this.get(id);
+    if (!info) throw new Error('找不到这个投影');
+    const file = join(this.savesRoot, id, MAIN_FILE);
+    const stat = await statSafe(file);
+    if (!stat?.isFile()) throw new Error('投影主文件缺失');
+    return readFile(file);
+  }
+
   /** Decode the current main.litematic of a projection. */
   async loadDoc(id) {
     const info = await this.get(id);

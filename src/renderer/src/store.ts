@@ -65,6 +65,8 @@ interface State {
   filters: Filters;
   sort: SortKey;
   selectedId: string | null;
+  /** Which 3D engine renders the detail view. */
+  engine: 'custom' | 'library';
   /** Multi-selection for batch operations (independent from the detail panel). */
   checkedIds: string[];
   batchMode: boolean;
@@ -102,6 +104,7 @@ interface State {
   clearFilters(): void;
   setSort(sort: SortKey): void;
   select(id: string | null): Promise<void>;
+  setEngine(engine: 'custom' | 'library'): void;
   openImport(paths?: string[]): Promise<void>;
   cancelImport(): void;
   confirmImport(options: { tags?: Record<string, string[]>; mainCategory?: string; name?: string; intoId?: string }): Promise<void>;
@@ -206,6 +209,7 @@ export const useApp = create<State>((set, get) => ({
   filters: emptyFilters,
   sort: 'addtime_desc',
   selectedId: null,
+  engine: 'custom',
   checkedIds: [],
   batchMode: false,
   detailOpen: false,
@@ -612,6 +616,10 @@ export const useApp = create<State>((set, get) => ({
 
   async saveTagsFor(id, tags) {
     await get().updateProjection(id, { tags });
+  },
+
+  setEngine(engine) {
+    set({ engine });
   },
 
   async deleteProjection(id) {

@@ -18,6 +18,7 @@ const api = {
     list: () => invoke('library:list'),
     get: (id) => invoke('library:get', id),
     doc: (id) => invoke('library:doc', id),
+    rawFile: (id) => invoke('library:rawFile', id),
     import: (paths, options) => invoke('library:import', paths, options),
     addVersion: (id, sourcePath, options) => invoke('library:addVersion', id, sourcePath, options),
     updateMeta: (id, patch) => invoke('library:updateMeta', id, patch),
@@ -68,6 +69,7 @@ const api = {
   packs: {
     list: () => invoke('pack:list'),
     active: () => invoke('pack:active'),
+    jarBytes: () => invoke('pack:jarBytes'),
     import: (jarPath, options) => invoke('pack:import', jarPath, options),
     setActive: (id) => invoke('pack:setActive', id),
     remove: (id) => invoke('pack:remove', id),

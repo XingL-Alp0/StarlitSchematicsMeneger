@@ -36,6 +36,7 @@
     "zustand": "5.1.0"
   },
   "dependencies": {
-    "pngjs": "^7.0.0"
+    "pngjs": "^7.0.0",
+    "schematic-renderer": "^1.6.1"
   }
 }

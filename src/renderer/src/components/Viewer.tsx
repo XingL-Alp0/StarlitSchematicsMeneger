@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { LibraryViewer } from '../viewer/libraryViewer';
 import { LodestoneViewer } from '../viewer/lodestoneViewer';
 import { Icon } from './Icon';
 import { SceneViewer, VIEW_PRESETS, type ViewPreset } from '../viewer/scene';
@@ -8,13 +7,15 @@ import type { BuildStats } from '../viewer/volume';
 import { compactNumber } from '../lib/format';
 import { useApp } from '../store';
 
-type Engine = 'custom' | 'library' | 'lodestone';
+type Engine = 'custom' | 'lodestone';
 
 const ENGINES: Array<{ key: Engine; label: string; title: string }> = [
-  { key: 'custom', label: '内置', title: '内置体素引擎（默认，支持贴图包）' },
-  { key: 'library', label: 'WASM', title: 'schematic-renderer（WASM，需要客户端 jar）' },
-  { key: 'lodestone', label: 'Lodestone', title: 'Lodestone（MIT，自带默认资源包）' },
+  { key: 'lodestone', label: 'Lodestone', title: 'Lodestone（默认，自带默认资源包）' },
+  { key: 'custom', label: '内置', title: '内置体素引擎（支持导入的贴图包）' },
 ];
+
+/** Long builds can take a while; the watchdog only informs, it never switches. */
+const SLOW_RENDER_NOTICE_MS = 12000;
 
 interface Props {
   doc: LitematicDoc | null;
@@ -35,9 +36,7 @@ export function Viewer({ doc, loading, onCapture, onReady }: Props) {
   const packId = activePack?.meta.id ?? null;
   const [fullscreen, setFullscreen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
-  const libCanvasRef = useRef<HTMLCanvasElement>(null);
   const lodestoneCanvasRef = useRef<HTMLCanvasElement>(null);
-  const hostRef = useRef<LibraryViewer | null>(null);
   const lodestoneRef = useRef<LodestoneViewer | null>(null);
   const engine = useApp((s) => s.engine) as Engine;
   const setEngine = useApp((s) => s.setEngine);
@@ -93,13 +92,14 @@ export function Viewer({ doc, loading, onCapture, onReady }: Props) {
     })();
     const onResize = () => viewer.resize();
     window.addEventListener('resize', onResize);
+    // Large builds legitimately take longer than a few seconds. Tell the user
+    // instead of yanking the engine back to the built-in renderer mid-build.
     const watchdog = window.setTimeout(() => {
       if (cancelled) return;
       if (!(viewer.debug as { rendered?: boolean }).rendered) {
-        useApp.getState().toast('error', 'Lodestone 引擎未能出图，已切回内置引擎');
-        setEngine('custom');
+        useApp.getState().toast('info', 'Lodestone 渲染时间较长，仍在生成，请稍候…');
       }
-    }, 12000);
+    }, SLOW_RENDER_NOTICE_MS);
     const lodestoneRO = new ResizeObserver(() => viewer.resize());
     if (canvas.parentElement) lodestoneRO.observe(canvas.parentElement);
     return () => {
@@ -110,54 +110,7 @@ export function Viewer({ doc, loading, onCapture, onReady }: Props) {
       viewer.dispose();
       lodestoneRef.current = null;
     };
-  }, [engine, doc, setEngine]);
-
-  /* ---------------------------------------------------------------- */
-  /* WASM engine (schematic-renderer) owns its own canvas + loop.      */
-  /* ---------------------------------------------------------------- */
-  useEffect(() => {
-    if (engine !== 'library') {
-      hostRef.current?.dispose();
-      hostRef.current = null;
-      return;
-    }
-    const canvas = libCanvasRef.current;
-    if (!canvas) return;
-    const host = new LibraryViewer(canvas, { backgroundColor: 0x0b1220 });
-    hostRef.current = host;
-    let cancelled = false;
-    setError(null);
-    void (async () => {
-      try {
-        const jar = await window.starlit.packs.jarBytes();
-        if (jar && !cancelled) host.addPack(new Blob([jar]));
-        const id = useApp.getState().selectedId;
-        if (!id || cancelled) return;
-        const bytes = await window.starlit.library.rawFile(id);
-        if (!cancelled) await host.load(id, bytes);
-      } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : String(err));
-      }
-    })();
-    // Safety net: if the WASM engine cannot produce a frame (missing pack,
-    // blocked worker, unsupported GPU), fall back to the built-in renderer so
-    // the window never stays empty.
-    const watchdog = window.setTimeout(() => {
-      if (cancelled) return;
-      const ok = Boolean((host.debug as { rendered?: string }).rendered);
-      if (!ok) {
-        useApp.getState().toast('error', '新渲染引擎未能出图，已切回内置引擎');
-        setEngine('custom');
-      }
-    }, 15000);
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(watchdog);
-      host.dispose();
-      hostRef.current = null;
-    };
-  }, [engine, doc, packId, setEngine]);
+  }, [engine, doc]);
 
   // Fullscreen on the viewer container keeps the same WebGL context alive.
   useEffect(() => {
@@ -316,7 +269,6 @@ export function Viewer({ doc, loading, onCapture, onReady }: Props) {
     <div>
       <div className="viewer" ref={wrapRef}>
         {engine === 'custom' ? <canvas ref={canvasRef} /> : null}
-        {engine === 'library' ? <canvas ref={libCanvasRef} className="viewer__library" /> : null}
         {engine === 'lodestone' ? (
           <canvas ref={lodestoneCanvasRef} className="viewer__library" />
         ) : null}

@@ -260,24 +260,24 @@ npm run dist         # 产出 release/*.exe（NSIS 安装包）
 
 ## 许可
 
-本项目使用 [schematic-renderer](https://github.com/Schem-at/schematic-renderer)（AGPL-3.0-only）作为 3D 渲染引擎，
-因此整体按 **AGPL-3.0** 分发，详见 LICENSE。
-
-自研渲染引擎的实现保留在 custom-engine 分支。
+本项目以 **MIT** 分发，详见 LICENSE。依赖里不再包含 AGPL 组件（原 `schematic-renderer`
+引擎已下线，v0.1.0 安装包仍包含它，按 AGPL-3.0 授权）。
 
 ---
 
 ## Lodestone（默认引擎）
 
-[@mattzh72/lodestone](https://github.com/mattzh72/lodestone)（MIT）是详情页的**默认渲染引擎**：
-「概览 → 3D 预览」右上角可在 `内置 / WASM / Lodestone` 之间切换，选择会写入 `config.json`，
-下次启动保持；Lodestone 直接读 `.litematic` 字节、自带默认资源包，因此**不需要客户端 jar**。
+[@mattzh72/lodestone](https://github.com/mattzh72/lodestone)（MIT）是详情页的**默认渲染引擎**，
+也是**缩略图渲染器**（卡片封面与预览图一致）：「概览 → 3D 预览」右上角可在 `Lodestone / 内置`
+之间切换，选择会写入 `config.json`，下次启动保持；Lodestone 直接读 `.litematic` 字节、
+自带默认资源包，因此**不需要客户端 jar**。
 它只认 2 的幂正方形图集，适配层会把 `2048×1248` 的图集补成 `2048×2048` 再交给渲染器
 （`src/renderer/src/viewer/lodestoneViewer.ts`）。资源包是 Mojang 素材、不入库，
 `npm run dev` / `npm run build` 会由 `scripts/sync-lodestone-pack.mjs` 从 `node_modules` 同步到
 `src/renderer/public/lodestone/`（已 gitignore）。
 
-三个引擎都只用透视相机：正交视角已移除，视角预设只剩方位/俯仰角。
+两个引擎都只用透视相机：正交视角已移除，视角预设只剩方位/俯仰角。大模型渲染超过 12 秒时
+只提示「渲染时间较长」，不再自动切回内置引擎。
 
 导入时会**自动识别配色方案**并写入元数据：解码器按"地面层 / 墙体层（高度 20%–80%）"统计方块，
 把主导材料归类为木色 / 石材 / 白色 / 地毯，写入 `配色方案` 标签组（`wall_*`、`floor_*`）。
@@ -293,8 +293,8 @@ npx electron scripts/lodestone-test.mjs "samples/红石钟楼___可堆叠时钟.
 # 图集「原样 / 补方」× three 0.164 / 0.187 的四种组合（补方是正确路径）
 npx electron assess/lodestone-test/adapter-check.mjs "samples/红石钟楼___可堆叠时钟.litematic"
 
-# 真机端到端：在应用里依次点 内置 / WASM / Lodestone，校验画布像素、错误浮层、
-# 配色标签与引擎持久化
+# 真机端到端：在应用里依次点 Lodestone / 内置，校验画布像素、错误浮层、
+# 配色标签与引擎持久化（可加 --jar 验证贴图）
 node assess/lodestone-test/app-engine-check.mjs
 ```
 

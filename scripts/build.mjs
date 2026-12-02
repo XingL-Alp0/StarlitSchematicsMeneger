@@ -2,7 +2,6 @@ import { build } from 'esbuild';
 import { rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { syncLodestonePack } from './sync-lodestone-pack.mjs';
-import { syncWasmEngine } from './sync-wasm-engine.mjs';
 
 const root = import.meta.dirname ? resolve(import.meta.dirname, '..') : process.cwd();
 const outdir = resolve(root, 'out');
@@ -45,8 +44,6 @@ await build({
 const { build: viteBuild } = await import('vite');
 // The Lodestone default pack is gitignored; refresh it from node_modules first.
 syncLodestonePack();
-// The WASM engine ships its own runtime files (worker + wasm); copy them as-is.
-syncWasmEngine();
 await viteBuild({
   configFile: resolve(root, 'vite.config.ts'),
   mode: 'production',

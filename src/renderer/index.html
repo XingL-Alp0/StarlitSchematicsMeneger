@@ -8,16 +8,6 @@
     />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Starlit 投影管理器</title>
-    <!-- The WASM engine is loaded at runtime from public/wasm-engine (its worker
-         and .wasm files need their own relative URLs, so it is not re-bundled). -->
-    <script type="importmap">
-      {
-        "imports": {
-          "three": "./wasm-engine/three/three.module.js",
-          "nucleation": "./wasm-engine/nucleation/nucleation.js"
-        }
-      }
-    </script>
   </head>
   <body>
     <div id="root"></div>

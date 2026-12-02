@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { Projection } from '../types';
 import type { ActivePackPayload } from '../bridge';
-import { renderThumbnail } from '../viewer/scene';
+import { renderLodestoneThumbnail } from '../viewer/lodestoneViewer';
 import { useApp } from '../store';
 
 /**
@@ -10,9 +10,10 @@ import { useApp } from '../store';
  * A single sequential worker drains a module-level queue. Enqueuing is
  * idempotent, so list refreshes / re-renders never restart the worker.
  *
- * Every thumbnail records which texture pack produced it (`thumbPack`). When
- * the user imports a new jar the recorded id no longer matches, which marks the
- * thumbnail stale and re-queues it — so card art always matches the game.
+ * Thumbnails are rendered with Lodestone — the same engine the detail view
+ * defaults to — straight from the `.litematic` bytes, so card art matches the
+ * preview. Every thumbnail still records the active texture pack id, which marks
+ * it stale when the user imports a new jar.
  */
 
 const queue: string[] = [];
@@ -33,7 +34,7 @@ export function resetThumbnailCache(packId: string | null) {
  * older build are re-rendered instead of showing stale (and possibly wrong)
  * images after an upgrade.
  */
-export const RENDER_REV = 3;
+export const RENDER_REV = 4;
 
 export function isThumbStale(projection: Projection, packId: string | null): boolean {
   if (!projection.thumb) return false;
@@ -72,8 +73,8 @@ async function drain() {
         break;
       }
       try {
-        const doc = await window.starlit.library.doc(id);
-        const dataUrl = await renderThumbnail(doc, { width: 720, height: 452, pack });
+        const bytes = await window.starlit.library.rawFile(id);
+        const dataUrl = await renderLodestoneThumbnail(bytes, { width: 720, height: 452 });
         await window.starlit.library.saveThumb(id, dataUrl, pack?.meta.id ?? null, RENDER_REV);
         const fresh = await window.starlit.library.get(id);
         useApp.setState({

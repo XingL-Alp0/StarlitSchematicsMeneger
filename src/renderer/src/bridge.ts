@@ -91,7 +91,7 @@ export interface StarlitBridge {
     list(): Promise<Projection[]>;
     get(id: string): Promise<Projection>;
     doc(id: string): Promise<LitematicDoc>;
-    /** Raw `.litematic` bytes of the current version (for the WASM renderer). */
+    /** Raw `.litematic` bytes of the current version (straight to the renderer). */
     rawFile(id: string): Promise<ArrayBuffer>;
     import(paths: string[], options?: ImportOptions): Promise<ImportResult>;
     addVersion(id: string, sourcePath: string, options?: { note?: string; name?: string }): Promise<Projection>;
@@ -161,7 +161,7 @@ export interface StarlitBridge {
   packs: {
     list(): Promise<{ packs: TexturePackMeta[]; active: TexturePackMeta | null }>;
     active(): Promise<ActivePackPayload | null>;
-    /** Raw client jar of the active pack (for the WASM renderer). */
+    /** Raw client jar of the active pack (texture / colour source). */
     jarBytes(): Promise<ArrayBuffer | null>;
     import(jarPath: string, options?: { name?: string }): Promise<ActivePackPayload>;
     setActive(id: string): Promise<ActivePackPayload | null>;

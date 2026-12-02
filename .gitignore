@@ -33,6 +33,3 @@ assess/lodestone-test/node_modules/
 
 # lodestone default pack (Mojang assets, copied at build time)
 src/renderer/public/lodestone/
-
-# WASM engine runtime files (third-party dist + wasm, copied at build time)
-src/renderer/public/wasm-engine/

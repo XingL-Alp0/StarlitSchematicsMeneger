@@ -5,9 +5,9 @@ import { registerPackColors } from '@shared/colors.js';
 
 export type ViewKey = 'library' | 'games' | 'tags' | 'settings';
 export type SortKey = 'addtime_desc' | 'addtime_asc' | 'name_asc' | 'blocks_desc' | 'size_desc' | 'volume_desc';
-export type Engine = 'custom' | 'library' | 'lodestone';
+export type Engine = 'custom' | 'lodestone';
 
-const ENGINES: readonly Engine[] = ['custom', 'library', 'lodestone'];
+const ENGINES: readonly Engine[] = ['custom', 'lodestone'];
 const isEngine = (value: unknown): value is Engine =>
   typeof value === 'string' && (ENGINES as readonly string[]).includes(value);
 
@@ -71,7 +71,7 @@ interface State {
   sort: SortKey;
   selectedId: string | null;
   /** Which 3D engine renders the detail view. */
-  engine: 'custom' | 'library' | 'lodestone';
+  engine: Engine;
   /** Multi-selection for batch operations (independent from the detail panel). */
   checkedIds: string[];
   batchMode: boolean;
@@ -109,7 +109,7 @@ interface State {
   clearFilters(): void;
   setSort(sort: SortKey): void;
   select(id: string | null): Promise<void>;
-  setEngine(engine: 'custom' | 'library' | 'lodestone'): void;
+  setEngine(engine: Engine): void;
   openImport(paths?: string[]): Promise<void>;
   cancelImport(): void;
   confirmImport(options: { tags?: Record<string, string[]>; mainCategory?: string; name?: string; intoId?: string }): Promise<void>;

@@ -220,7 +220,7 @@ export interface AppConfig {
   tags: TagConfig;
   copyImports: boolean;
   /** 3D engine for the detail viewer; defaults to Lodestone. */
-  engine: 'custom' | 'library' | 'lodestone';
+  engine: 'custom' | 'lodestone';
   ui: {
     theme: string;
     sort: string;

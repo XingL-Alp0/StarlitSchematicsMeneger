@@ -4,10 +4,10 @@
  *   node assess/lodestone-test/app-engine-check.mjs [--exe <packaged.exe>] [--jar <client.jar>]
  *
  * Imports two samples into a throwaway profile, then drives the UI through CDP:
- * selects a projection, switches between Lodestone / WASM / built-in, and
+ * selects a projection, switches between Lodestone and the built-in engine, and
  * reports the DOM error overlay plus canvas pixel coverage for each engine.
  * With `--jar` a texture pack is built from that client jar first, which is what
- * the WASM engine needs to produce a textured frame.
+ * the built-in engine needs to produce a textured frame.
  */
 import { spawn } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync, existsSync } from 'node:fs';
@@ -201,6 +201,13 @@ try {
   })()`);
   await wait(2500);
 
+  // Thumbnails are baked by the background queue with Lodestone.
+  await wait(9000);
+  const thumbs = await cdp.eval(
+    `JSON.stringify(__STARLIT__.useApp.getState().projections.map((p) => ({ name: p.name, thumb: Boolean(p.thumb), rev: p.thumbRev ?? null })))`,
+  );
+  console.log('[thumbs]', thumbs);
+
   const probe = `(() => {
     const canvas = [...document.querySelectorAll('.viewer canvas')].find((c) => c.offsetParent !== null);
     if (!canvas) return { canvas: false };
@@ -226,13 +233,7 @@ try {
       pills: [...document.querySelectorAll('.viewer__hud-top .viewer__pill')].map((n) => n.innerText.trim()),
       engines: [...document.querySelectorAll('.viewer__engines button')].map((n) => n.innerText.trim() + (n.classList.contains('is-on') ? '*' : '')),
       errText: err?.textContent?.trim() ?? null,
-      libDebug: (() => {
-        try {
-          return JSON.parse(JSON.stringify(window.__LIB_ENGINE__ ?? null));
-        } catch {
-          return String(window.__LIB_ENGINE__ ?? null);
-        }
-      })(),
+      engine: window.__STARLIT__?.useApp?.getState?.().engine ?? null,
     };
   })()`;
 
@@ -249,7 +250,6 @@ try {
   for (const [engine, label] of [
     ['lodestone', 'Lodestone'],
     ['custom', '内置'],
-    ['library', 'WASM'],
   ]) {
     await clickEngine(label);
     // Give async loads / watchdogs time to settle.

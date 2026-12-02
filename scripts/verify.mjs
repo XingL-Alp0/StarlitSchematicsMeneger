@@ -407,62 +407,25 @@ try {
     await wait(200);
   }
 
-  // WASM engine (schematic-renderer) smoke test.
+  // Lodestone engine smoke test (the default engine, MIT).
   {
     await cdp.eval(`(async () => {
-      await __STARLIT__.useApp.getState().reloadLibrary();
       const s = __STARLIT__.useApp.getState();
       const first = s.projections.find((p) => !p.mainMissing);
       if (first) await s.select(first.id);
-      s.setEngine("library");
+      s.setEngine("lodestone");
     })()`);
-    log(
-      "libraryEngineProbe",
-      await cdp.eval(`(async () => {
-        const out = {};
-        try {
-          const active = await window.starlit.packs.active();
-          out.meta = active?.meta ?? null;
-        } catch (e) { out.activeErr = String(e && e.message || e); }
-        try {
-          const jar = await window.starlit.packs.jarBytes();
-          out.jarBytes = jar ? jar.byteLength : null;
-        } catch (e) { out.jarErr = String(e && e.message || e); }
-        try {
-          const id = __STARLIT__.useApp.getState().selectedId;
-          out.selectedId = id ?? null;
-          const raw = await window.starlit.library.rawFile(id);
-          out.rawBytes = raw ? raw.byteLength : null;
-        } catch (e) { out.rawErr = String(e && e.message || e); }
-        return JSON.stringify(out);
-      })()`),
-    );
-    const up = await waitFor(cdp, 'Boolean(document.querySelector(".viewer__library"))', 10000);
-    await wait(20000);
+    const mounted = await waitFor(cdp, 'Boolean(document.querySelector(".viewer__library"))', 10000);
+    await wait(5000);
     const state = await cdp.eval(`JSON.stringify({
       canvas: Boolean(document.querySelector(".viewer__library")),
       w: document.querySelector(".viewer__library")?.width ?? 0,
       h: document.querySelector(".viewer__library")?.height ?? 0,
+      engines: [...document.querySelectorAll(".viewer__engines button")].map((b) => b.textContent.trim()),
     })`);
-    report.checks.push({ name: "libraryEngine", value: { mounted: up, ...JSON.parse(state) } });
-    log("libraryEngine", state);
-    // Ask the engine itself for a frame: distinguishes "not rendered" from
-    // "rendered but the page screenshot misses it".
-    const engineShot = await cdp.eval(`(async () => {
-      try {
-        const url = await window.__LIB_VIEWER__.screenshot(320, 220);
-        return { ok: Boolean(url), bytes: url ? url.length : 0, head: url ? url.slice(0, 32) : null };
-      } catch (e) {
-        return { error: String(e && e.message || e) };
-      }
-    })()`);
-    log("libraryEngineShot", JSON.stringify(engineShot));
-    log(
-      "libraryEngineDebug",
-      await cdp.eval(`JSON.stringify(window.__LIB_ENGINE__ ?? {})`),
-    );
-    await cdp.shot(join(shotsDir, "20-library-engine.png"));
-    await cdp.eval(`__STARLIT__.useApp.getState().setEngine("custom")`);
+    report.checks.push({ name: "lodestoneEngine", value: { mounted, ...JSON.parse(state) } });
+    log("lodestoneEngine", state);
+    await cdp.shot(join(shotsDir, "20-lodestone-engine.png"));
     await wait(500);
   }
 

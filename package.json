@@ -37,7 +37,6 @@
   },
   "dependencies": {
     "@mattzh72/lodestone": "^0.6.0",
-    "pngjs": "^7.0.0",
-    "schematic-renderer": "^1.6.1"
+    "pngjs": "^7.0.0"
   }
 }

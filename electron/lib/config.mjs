@@ -5,7 +5,7 @@ import { readJson, writeJson } from './util.mjs';
 import { DEFAULT_TAG_CONFIG, normaliseTagConfig } from './tags.mjs';
 
 const CONFIG_FILE = 'config.json';
-const ENGINES = new Set(['custom', 'library', 'lodestone']);
+const ENGINES = new Set(['custom', 'lodestone']);
 const DEFAULT_ENGINE = 'lodestone';
 
 export const DEFAULT_UI = {

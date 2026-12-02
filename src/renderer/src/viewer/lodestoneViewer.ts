@@ -50,7 +50,11 @@ export class LodestoneViewer {
   private inputBound = false;
   private statsCache: BuildStats | null = null;
 
-  constructor(private readonly canvas: HTMLCanvasElement) {}
+  constructor(
+    private readonly canvas: HTMLCanvasElement,
+    /** Fixed viewport for off-screen thumbnails (CSS size is ignored). */
+    private readonly fixedSize?: { width: number; height: number },
+  ) {}
 
   private async ready() {
     if (!this.readyPromise) {
@@ -163,6 +167,14 @@ export class LodestoneViewer {
   }
 
   resize() {
+    if (this.fixedSize) {
+      const { width, height } = this.fixedSize;
+      this.canvas.width = width;
+      this.canvas.height = height;
+      this.renderer?.setViewport(0, 0, width, height, 1);
+      this.draw();
+      return;
+    }
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const host = this.canvas.parentElement;
     const rect = host ? host.getBoundingClientRect() : { width: 0, height: 0 };
@@ -316,4 +328,32 @@ export class LodestoneViewer {
     event.preventDefault();
     this.zoomBy(Math.exp(-event.deltaY * 0.0015));
   };
+}
+
+/**
+ * Render a thumbnail off-screen with Lodestone, straight from the `.litematic`
+ * bytes. Mirrors `renderThumbnail` in `scene.ts` but uses the default engine, so
+ * card art matches what the detail view shows.
+ */
+export async function renderLodestoneThumbnail(
+  buffer: ArrayBuffer,
+  options: { width?: number; height?: number } = {},
+): Promise<string> {
+  const width = options.width ?? 720;
+  const height = options.height ?? 452;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const viewer = new LodestoneViewer(canvas, { width, height });
+  try {
+    await viewer.load(buffer);
+    // Let the structure buffers settle for one frame before grabbing pixels.
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    viewer.draw();
+    const dataUrl = viewer.capture(width, height);
+    if (!dataUrl) throw new Error('Lodestone 缩略图渲染失败');
+    return dataUrl;
+  } finally {
+    viewer.dispose();
+  }
 }

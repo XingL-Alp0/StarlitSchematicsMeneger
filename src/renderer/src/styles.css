@@ -2688,7 +2688,7 @@ textarea.input {
   }
 }
 
-/* Engine switcher (built-in / WASM / Lodestone) */
+/* Engine switcher (Lodestone / built-in) */
 .viewer__engines {
   pointer-events: auto;
   margin-left: auto;
@@ -2725,7 +2725,7 @@ textarea.input {
   color: var(--text-1);
 }
 
-/* WASM / Lodestone engine canvases */
+/* Lodestone engine canvas */
 .viewer__library {
   position: absolute;
   inset: 0;

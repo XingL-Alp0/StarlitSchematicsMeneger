@@ -31,6 +31,9 @@ export function Viewer({ doc, loading, onCapture, onReady }: Props) {
   const [preset, setPreset] = useState('iso');
   const [autoRotate, setAutoRotate] = useState(false);
   const [building, setBuilding] = useState(false);
+  const [progress, setProgress] = useState<number | null>(null);
+  const progressPct = progress === null ? null : Math.max(1, Math.min(100, Math.round(progress * 100)));
+  const lastPct = useRef(-1);
   const [error, setError] = useState<string | null>(null);
   const activePack = useApp((s) => s.pack.active);
   const packId = activePack?.meta.id ?? null;
@@ -62,6 +65,8 @@ export function Viewer({ doc, loading, onCapture, onReady }: Props) {
     let cancelled = false;
     setError(null);
     setBuilding(true);
+    setProgress(null);
+    lastPct.current = -1;
     void (async () => {
       try {
         const id = useApp.getState().selectedId;
@@ -71,7 +76,16 @@ export function Viewer({ doc, loading, onCapture, onReady }: Props) {
         }
         const bytes = await window.starlit.library.rawFile(id);
         if (cancelled) return;
-        await viewer.load(bytes);
+        await viewer.load(bytes, {
+          onProgress: ({ ratio }) => {
+            if (cancelled) return;
+            const pct = Math.round(ratio * 100);
+            // One React update per whole percent is plenty and keeps big builds smooth.
+            if (pct === lastPct.current) return;
+            lastPct.current = pct;
+            setProgress(ratio);
+          },
+        });
         if (cancelled) return;
         // The panel may still be animating in, so size once now and once after
         // layout settles — a 0-sized viewport would silently draw nothing.
@@ -80,12 +94,14 @@ export function Viewer({ doc, loading, onCapture, onReady }: Props) {
           if (cancelled) return;
           viewer.resize();
           setStats(viewer.getStats());
+          setProgress(null);
           setBuilding(false);
           const shot = viewer.capture(960, 600);
           if (shot) onReadyRef.current?.(shot);
         });
       } catch (err) {
         if (cancelled) return;
+        setProgress(null);
         setBuilding(false);
         setError(err instanceof Error ? err.message : String(err));
       }
@@ -275,7 +291,18 @@ export function Viewer({ doc, loading, onCapture, onReady }: Props) {
         {busy ? (
           <div className="viewer__loading">
             <Icon name="refresh" size={20} className="spin" />
-            <span>{loading ? '正在解析投影…' : '正在生成体素模型…'}</span>
+            <span>
+              {loading
+                ? '正在解析投影…'
+                : progressPct !== null
+                  ? `正在生成体素模型… ${progressPct}%`
+                  : '正在生成体素模型…'}
+            </span>
+            {!loading && progressPct !== null ? (
+              <div className="viewer__progress" aria-hidden>
+                <i style={{ width: `${progressPct}%` }} />
+              </div>
+            ) : null}
           </div>
         ) : null}
         {error ? (

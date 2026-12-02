@@ -1381,6 +1381,23 @@ textarea.input {
   z-index: 2;
 }
 
+/* Determinate build progress for large structures. */
+.viewer__progress {
+  width: 168px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.09);
+  overflow: hidden;
+}
+
+.viewer__progress i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--accent), #8fd0ff);
+  transition: width 120ms linear;
+}
+
 .angle-strip {
   display: grid;
   grid-template-columns: repeat(8, 1fr);

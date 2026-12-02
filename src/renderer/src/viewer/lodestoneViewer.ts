@@ -23,6 +23,40 @@ import emissiveFlags from '../../public/lodestone/default-pack/block-flags/emiss
 
 type Vec3 = [number, number, number];
 
+export interface LoadProgress {
+  phase: 'parse' | 'build';
+  /** 0..1 within the phase */
+  ratio: number;
+}
+
+/**
+ * The renderer builds chunks through `chunkBuilder.updateStructureBuffersAsync`
+ * but never forwards its `onProgress` hook, so wrap that method for the duration
+ * of the load and translate chunk counts into a 0..1 ratio.
+ */
+function instrumentChunkProgress(
+  renderer: ThreeStructureRenderer,
+  onProgress: (progress: LoadProgress) => void,
+): () => void {
+  const builder = (renderer as unknown as {
+    chunkBuilder?: {
+      updateStructureBuffersAsync?: (options?: Record<string, unknown>) => Promise<void>;
+    };
+  }).chunkBuilder;
+  if (!builder?.updateStructureBuffersAsync) return () => {};
+  const original = builder.updateStructureBuffersAsync.bind(builder);
+  builder.updateStructureBuffersAsync = (options: Record<string, unknown> = {}) =>
+    original({
+      ...options,
+      onProgress: (done: number, total: number) => {
+        onProgress({ phase: 'build', ratio: total > 0 ? done / total : 0 });
+      },
+    });
+  return () => {
+    builder.updateStructureBuffersAsync = original;
+  };
+}
+
 const DEG = Math.PI / 180;
 
 /** Default framing, matching the built-in engine's isometric preset. */
@@ -30,6 +64,19 @@ const DEFAULT_YAW = 45 * DEG;
 const DEFAULT_PITCH = 30 * DEG;
 /** lodestone's ThreeStructureRenderer uses a 70° vertical FOV. */
 const FOV_DEG = 70;
+
+/**
+ * lodestone's loader expects gzip-compressed NBT. Some tools (and our own test
+ * fixtures) write a bare NBT stream, which fails with "incorrect header check",
+ * so gzip those on the fly.
+ */
+async function ensureGzip(bytes: Uint8Array): Promise<Uint8Array> {
+  if (bytes[0] === 0x1f && bytes[1] === 0x8b) return bytes;
+  if (typeof CompressionStream === 'undefined') return bytes;
+  const copy = new Uint8Array(bytes);
+  const stream = new Blob([copy]).stream().pipeThrough(new CompressionStream('gzip'));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
 
 export class LodestoneViewer {
   debug: Record<string, unknown> = {};
@@ -104,10 +151,13 @@ export class LodestoneViewer {
     return this.readyPromise;
   }
 
-  async load(buffer: ArrayBuffer): Promise<void> {
+  async load(buffer: ArrayBuffer, options: { onProgress?: (progress: LoadProgress) => void } = {}): Promise<void> {
     await this.ready();
-    const bytes = new Uint8Array(buffer);
+    const report = options.onProgress;
+    report?.({ phase: 'parse', ratio: 0 });
+    const bytes = await ensureGzip(new Uint8Array(buffer));
     const structure = LitematicLoader.load(bytes);
+    report?.({ phase: 'parse', ratio: 1 });
     this.structure = structure;
     this.debug.loaded = true;
 
@@ -128,7 +178,13 @@ export class LodestoneViewer {
     this.bindInput();
     this.resetView();
     this.resize();
-    await renderer.updateStructureBuffersAsync?.();
+    const restoreProgress = report ? instrumentChunkProgress(renderer, report) : () => {};
+    try {
+      await renderer.updateStructureBuffersAsync?.();
+    } finally {
+      restoreProgress();
+    }
+    report?.({ phase: 'build', ratio: 1 });
     this.draw();
     this.statsCache = this.computeStats();
     this.debug.rendered = true;

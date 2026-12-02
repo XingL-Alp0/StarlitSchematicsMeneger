@@ -132,7 +132,15 @@ export function chooseResolution(doc: LitematicDoc): number {
 
 /** Full-cube block names, derived from the active pack's geometry. */
 /** Plain fluids: drawn by the fluid pass, never as a block model. */
-const FLUID_NAMES = new Set(['water', 'lava', 'flowing_water', 'flowing_lava']);
+const FLUID_NAMES = new Set([
+  'water',
+  'lava',
+  'flowing_water',
+  'flowing_lava',
+  // Bubble columns are water-filled; vanilla renders them with the fluid
+  // renderer plus bubbles, so they belong to the water layer.
+  'bubble_column',
+]);
 /** Block entities: their geometry comes from codemodels.mjs. */
 let ENTITY_NAMES = new Set<string>();
 export function setEntityNames(names: Iterable<string> | null) {
@@ -504,9 +512,15 @@ export async function buildVolumeMesh(
   );
   const atlas = opts.atlas;
 
+  /**
+   * Neighbour lookup across **all** layers. Faces are culled against whatever
+   * occupies the cell, so a water cell must see water above it (otherwise every
+   * cell thinks it is the surface and the pool turns into stacked slabs).
+   */
   const at = (x: number, y: number, z: number): PaletteEntry | undefined => {
     if (x < 0 || y < 0 || z < 0 || x >= W || y >= H || z >= D) return undefined;
-    const v = grid[(y * D + z) * W + x];
+    const idx = (y * D + z) * W + x;
+    const v = grid[idx] || partialGrid[idx] || entityGrid[idx] || waterGrid[idx];
     return v === 0 ? undefined : palette[v - 1];
   };
 
@@ -693,7 +707,8 @@ export async function buildVolumeMesh(
     };
   })();
 
-  const isWaterLike = (entry: PaletteEntry) => entry.short.includes('water');
+  const isWaterLike = (entry: PaletteEntry) =>
+    entry.short.includes('water') || entry.short === 'bubble_column';
   /** Two cells belong to the same body of water (plain water or waterlogged). */
   const sameFluid = (a: PaletteEntry | undefined, b: PaletteEntry | undefined) => {
     if (!a || !b) return false;
@@ -863,7 +878,8 @@ export async function buildVolumeMesh(
       [1, b, 0],
       [1, b, 1],
     ]);
-    if (!hidesFace(entry, at(cellX, cellY - 1, cellZ))) {
+    // The bottom of a pool is never visible from outside, so it is skipped.
+    if (false && !hidesFace(entry, at(cellX, cellY - 1, cellZ))) {
       quad(
         'down',
         [
@@ -880,6 +896,41 @@ export async function buildVolumeMesh(
         ],
       );
     }
+    // Bubble columns: a few bubble sprites so the column reads as bubbles.
+    if (entry.short === 'bubble_column') {
+      const bubbleTile = fluidTile('particle/bubble');
+      if (bubbleTile >= 0 && (!above || !above.air === false)) {
+        const [bu0, bv0, bu1, bv1] = tileUv(pack!, bubbleTile);
+        const seed = cellX * 31 + cellZ * 17 + cellY * 7;
+        for (let i = 0; i < 3; i += 1) {
+          const ox = (((seed + i * 37) % 9) + 3) / 16;
+          const oz = (((seed + i * 53) % 9) + 3) / 16;
+          const oy = 0.15 + i * 0.25;
+          const size = 3 / 16;
+          const base = translucent.pos.length / 3;
+          const verts = [
+            [ox, oy, oz],
+            [ox + size, oy, oz],
+            [ox + size, oy, oz + size],
+            [ox, oy, oz + size],
+          ];
+          const uvs = [
+            [0, 0],
+            [1, 0],
+            [1, 1],
+            [0, 1],
+          ];
+          for (let v = 0; v < 4; v += 1) {
+            translucent.pos.push(x + verts[v][0] * r, y + verts[v][1] * r, z + verts[v][2] * r);
+            translucent.uv.push(bu0 + uvs[v][0] * (bu1 - bu0), bv0 + uvs[v][1] * (bv1 - bv0));
+            translucent.tint.push(1, 1, 1);
+            translucent.light.push(1, 1, 1);
+          }
+          translucent.idx.push(base, base + 2, base + 1, base, base + 3, base + 2);
+        }
+      }
+    }
+
     visibleCount += 1;
   };
 

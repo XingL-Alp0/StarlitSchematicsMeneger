@@ -338,11 +338,13 @@ export async function buildTexturePack(jarPath, options = {}) {
 
   // Fluids are rendered procedurally (slanted surface), so their sprites must be
   // in the atlas even when no blockstate model references them directly.
+  // `particle/bubble` is used for bubble columns.
   for (const fluidTexture of [
     'block/water_still',
     'block/water_flow',
     'block/lava_still',
     'block/lava_flow',
+    'particle/bubble',
   ]) {
     ensureTexture(fluidTexture);
   }

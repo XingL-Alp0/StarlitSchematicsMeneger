@@ -1,0 +1,48 @@
+{
+  "appId": "com.starlit.projectionmanager",
+  "productName": "Starlit投影管理器",
+  "copyright": "Copyright © 2026 Starlit",
+  "asar": true,
+  "directories": {
+    "output": "release",
+    "buildResources": "build"
+  },
+  "files": [
+    "out/**/*",
+    "package.json",
+    "!out/verify-harness.cjs",
+    "!out/**/*.map"
+  ],
+  "win": {
+    "target": [
+      {
+        "target": "nsis",
+        "arch": [
+          "x64"
+        ]
+      }
+    ],
+    "icon": "build/icon.ico",
+    "fileAssociations": [
+      {
+        "ext": "litematic",
+        "name": "Litematica 投影文件",
+        "description": "Minecraft Litematica 投影",
+        "role": "Editor"
+      }
+    ]
+  },
+  "nsis": {
+    "oneClick": false,
+    "perMachine": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true,
+    "shortcutName": "Starlit投影管理器",
+    "deleteAppDataOnUninstall": false,
+    "installerIcon": "build/icon.ico",
+    "uninstallerIcon": "build/icon.ico"
+  },
+  "compression": "normal",
+  "publish": null
+}

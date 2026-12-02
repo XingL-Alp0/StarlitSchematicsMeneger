@@ -1,0 +1,27 @@
+# dependencies
+node_modules/
+
+# build output
+out/
+dist/
+release/
+verify-out/
+
+# generated art (regenerate with `node scripts/make-icon.mjs`)
+build/icon.png
+build/icon.ico
+
+# local tooling / IDE
+.vscode/
+.idea/
+*.log
+.DS_Store
+
+# large local game jars used only for colour extraction
+assess/*.jar
+
+# generated fluid fixture (node scripts/make-water-fixture.mjs)
+assess/water-fixture/
+
+# third-party reference material kept out of the repo
+assess/code_models_ref.rs

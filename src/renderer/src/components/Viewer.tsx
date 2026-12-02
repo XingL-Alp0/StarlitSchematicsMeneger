@@ -1,0 +1,252 @@
+import { useEffect, useRef, useState } from 'react';
+import { Icon } from './Icon';
+import { SceneViewer, VIEW_PRESETS, type ViewPreset } from '../viewer/scene';
+import type { LitematicDoc } from '../types';
+import type { BuildStats } from '../viewer/volume';
+import { compactNumber } from '../lib/format';
+import { useApp } from '../store';
+
+interface Props {
+  doc: LitematicDoc | null;
+  loading?: boolean;
+  onCapture?: (dataUrl: string, label: string) => void;
+  onReady?: (dataUrl: string) => void;
+}
+
+export function Viewer({ doc, loading, onCapture, onReady }: Props) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const viewerRef = useRef<SceneViewer | null>(null);
+  const [stats, setStats] = useState<BuildStats | null>(null);
+  const [preset, setPreset] = useState('iso');
+  const [ortho, setOrtho] = useState(true);
+  const [autoRotate, setAutoRotate] = useState(false);
+  const [building, setBuilding] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const activePack = useApp((s) => s.pack.active);
+  const packId = activePack?.meta.id ?? null;
+  const [fullscreen, setFullscreen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+
+  // Fullscreen on the viewer container keeps the same WebGL context alive.
+  useEffect(() => {
+    const onChange = () => {
+      const isFs = document.fullscreenElement === wrapRef.current;
+      setFullscreen(isFs);
+      // Give the browser a frame to apply the new size, then refit.
+      requestAnimationFrame(() => {
+        viewerRef.current?.resize();
+        viewerRef.current?.fitToBox();
+      });
+    };
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, []);
+
+  const toggleFullscreen = async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await wrapRef.current?.requestFullscreen();
+    } catch {
+      /* the browser may refuse without a user gesture; ignore */
+    }
+  };
+
+  useEffect(() => {
+    if (!canvasRef.current) return;
+    let viewer: SceneViewer;
+    try {
+      viewer = new SceneViewer(canvasRef.current);
+    } catch (err) {
+      setError((err as Error).message);
+      return;
+    }
+    viewerRef.current = viewer;
+    const onResize = () => viewer.resize();
+    window.addEventListener('resize', onResize);
+    const ro = new ResizeObserver(() => viewer.resize());
+    if (canvasRef.current.parentElement) ro.observe(canvasRef.current.parentElement);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      ro.disconnect();
+      viewer.dispose();
+      viewerRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const viewer = viewerRef.current;
+    if (!viewer || !doc) return;
+    let cancelled = false;
+    setBuilding(true);
+    setError(null);
+    (async () => {
+      try {
+        await viewer.ensurePack(activePack ?? null);
+        if (cancelled) return;
+        const s = await viewer.load(doc);
+        if (cancelled) return;
+        setStats(s);
+        viewer.applyPreset(VIEW_PRESETS[0]);
+        setPreset('iso');
+        setOrtho(true);
+        setBuilding(false);
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            if (cancelled) return;
+            try {
+              onReady?.(viewer.toDataURL());
+            } catch {
+              /* ignore capture failures */
+            }
+          });
+        });
+      } catch (err) {
+        if (cancelled) return;
+        setBuilding(false);
+        setError((err as Error).message);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [doc, onReady, packId]);
+
+  const applyPreset = (p: ViewPreset) => {
+    const viewer = viewerRef.current;
+    if (!viewer) return;
+    viewer.applyPreset(p);
+    setPreset(p.key);
+    setOrtho(p.ortho);
+  };
+
+  const capture = () => {
+    const viewer = viewerRef.current;
+    if (!viewer || !onCapture) return;
+    const label = VIEW_PRESETS.find((p) => p.key === preset)?.label ?? preset;
+    onCapture(viewer.toDataURL(), label);
+  };
+
+  const busy = loading || building;
+
+  return (
+    <div>
+      <div className="viewer" ref={wrapRef}>
+        <canvas ref={canvasRef} />
+        {busy ? (
+          <div className="viewer__loading">
+            <Icon name="refresh" size={20} className="spin" />
+            <span>{loading ? '正在解析投影…' : '正在生成体素模型…'}</span>
+          </div>
+        ) : null}
+        {error ? (
+          <div className="viewer__loading" style={{ color: 'var(--danger)' }}>
+            <Icon name="alert" size={18} />
+            <span>{error}</span>
+          </div>
+        ) : null}
+
+        <div className="viewer__hud">
+          <div className="viewer__hud-top">
+            <span className="viewer__pill">
+              <Icon name="box" size={10} />
+              {stats ? `${stats.dims.x}×${stats.dims.y}×${stats.dims.z}` : '—'}
+            </span>
+            <span className="viewer__pill">
+              <Icon name="cube" size={10} />
+              {stats ? compactNumber(stats.visible) : '—'}
+              {stats?.truncated ? <span style={{ color: 'var(--gold)' }}>·采样</span> : null}
+            </span>
+            {stats && stats.resolution > 1 ? (
+              <span className="viewer__pill" style={{ color: 'var(--gold)' }}>
+                1/{stats.resolution} 精度
+              </span>
+            ) : null}
+          </div>
+          <div className="viewer__hud-bottom">
+            <div className="viewer__toolbar">
+              <button
+                className={ortho ? 'is-on' : ''}
+                title="正交投影"
+                onClick={() => {
+                  viewerRef.current?.setProjection(true);
+                  setOrtho(true);
+                }}
+              >
+                <Icon name="grid" size={13} />
+              </button>
+              <button
+                className={!ortho ? 'is-on' : ''}
+                title="透视投影"
+                onClick={() => {
+                  viewerRef.current?.setProjection(false);
+                  setOrtho(false);
+                }}
+              >
+                <Icon name="eye" size={13} />
+              </button>
+              <button
+                className={autoRotate ? 'is-on' : ''}
+                title="自动旋转"
+                onClick={() => {
+                  const next = !autoRotate;
+                  viewerRef.current?.setAutoRotate(next);
+                  setAutoRotate(next);
+                }}
+              >
+                <Icon name="rotate" size={13} />
+              </button>
+              <button
+                title="放大"
+                onClick={() => viewerRef.current?.zoomBy(1.35)}
+              >
+                <Icon name="plus" size={13} />
+              </button>
+              <button
+                title="缩小"
+                onClick={() => viewerRef.current?.zoomBy(1 / 1.35)}
+              >
+                <Icon name="minus" size={13} />
+              </button>
+              <button
+                title={fullscreen ? '退出全屏 (Esc)' : '全屏预览'}
+                className={fullscreen ? 'is-on' : ''}
+                onClick={toggleFullscreen}
+              >
+                <Icon name={fullscreen ? 'minimize' : 'maximize'} size={13} />
+              </button>
+              <button
+                title="重置视角"
+                onClick={() => {
+                  viewerRef.current?.fitToBox();
+                  applyPreset(VIEW_PRESETS[0]);
+                }}
+              >
+                <Icon name="scan" size={13} />
+              </button>
+            </div>
+            <div style={{ flex: 1 }} />
+            {onCapture ? (
+              <button className="viewer__pill" onClick={capture} title="保存当前角度截图到画廊" style={{ cursor: 'pointer' }}>
+                <Icon name="camera" size={11} />
+                截图
+              </button>
+            ) : null}
+          </div>
+        </div>
+      </div>
+
+      <div className="angle-strip">
+        {VIEW_PRESETS.map((p) => (
+          <button
+            key={p.key}
+            className={`angle-btn${preset === p.key ? ' is-on' : ''}`}
+            onClick={() => applyPreset(p)}
+            title={`${p.label}视角`}
+          >
+            {p.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}

@@ -6,12 +6,38 @@
  *   - `.litematic` bytes (already read in the main process)
  *   - the user's client jar as a resource pack
  *   - camera presets / zoom / screenshot helpers used by our HUD
+ *
+ * It is loaded at runtime from `public/wasm-engine/` (see index.html's import
+ * map) instead of being bundled: the library ships its own chunk graph, module
+ * worker and `nucleation_bg.wasm`, and re-bundling them breaks the relative URLs
+ * the worker uses — the schematic then stays at 0 meshes and nothing is drawn.
  */
-import { SchematicRenderer } from 'schematic-renderer';
+import type { SchematicRenderer } from 'schematic-renderer';
 
 export interface LibraryViewerOptions {
   backgroundColor?: number;
   onReady?: () => void;
+}
+
+type RendererConstructor = new (
+  canvas: HTMLCanvasElement,
+  schematicData: Record<string, unknown>,
+  defaultResourcePacks: Record<string, () => Promise<Blob>>,
+  options: Record<string, unknown>,
+) => SchematicRenderer;
+
+let enginePromise: Promise<RendererConstructor> | null = null;
+
+/** Load the engine's own ESM entry once, resolved against the document base. */
+function loadEngine(): Promise<RendererConstructor> {
+  if (!enginePromise) {
+    const url = new URL('wasm-engine/schematic-renderer/schematic-renderer.es.js', document.baseURI).href;
+    enginePromise = import(/* @vite-ignore */ url).then((mod: { SchematicRenderer?: RendererConstructor }) => {
+      if (!mod.SchematicRenderer) throw new Error('WASM 引擎入口缺少 SchematicRenderer 导出');
+      return mod.SchematicRenderer;
+    });
+  }
+  return enginePromise;
 }
 
 export class LibraryViewer {
@@ -38,7 +64,17 @@ export class LibraryViewer {
       this.resolveInit = resolve;
     });
     this.ready = (async () => {
-      this.renderer = new SchematicRenderer(this.canvas, {}, {}, {
+      const Renderer = await loadEngine();
+      // The library builds its cubane atlas and materials during construction, so
+      // the user's jar has to be passed in here. Adding a pack afterwards clears
+      // the material registry and invalidates the mesh cache, leaving an already
+      // built schematic with zero meshes (a blank canvas).
+      const pending = this.pendingPacks.splice(0);
+      const defaultPacks: Record<string, () => Promise<Blob>> = {};
+      pending.forEach((promise, index) => {
+        defaultPacks[`client-${index}.jar`] = () => promise;
+      });
+      this.renderer = new Renderer(this.canvas, {}, defaultPacks, {
         backgroundColor: this.options.backgroundColor ?? 0x0b1220,
         enableDragAndDrop: false,
         enableGizmos: false,
@@ -77,21 +113,21 @@ export class LibraryViewer {
         this.initDone,
         new Promise((resolve) => setTimeout(resolve, 8000)),
       ]);
-      const packs = await Promise.all(this.pendingPacks);
-      for (const blob of packs) {
-        try {
-          await this.renderer.addResourcePack(new File([blob], 'client.jar'));
-        } catch (err) {
-          console.warn('[libraryViewer] resource pack rejected', err);
-        }
-      }
     })();
     return this.ready;
   }
 
   /** Register the user's client jar as a resource pack. */
   addPack(blob: Blob) {
-    this.pendingPacks.push(Promise.resolve(blob));
+    const promise = Promise.resolve(blob);
+    if (this.ready) {
+      // Already constructed: the library rebuilds its atlas when a pack is added.
+      void promise
+        .then((bytes) => this.renderer?.addResourcePack(new File([bytes], 'client.jar')))
+        .catch((err) => console.warn('[libraryViewer] resource pack rejected', err));
+      return;
+    }
+    this.pendingPacks.push(promise);
   }
 
   /** Replace the shown schematic. */

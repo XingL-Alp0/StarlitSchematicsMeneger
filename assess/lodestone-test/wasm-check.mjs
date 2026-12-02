@@ -2,7 +2,7 @@
  * Focused diagnostic for the WASM engine (schematic-renderer).
  *
  *   node assess/lodestone-test/wasm-check.mjs --jar assess/26.3.jar
- *   node assess/lodestone-test/wasm-check.mjs --jar assess/26.3.jar --exe release/win-unpacked/Starlit投影管理器.exe
+ *   node assess/lodestone-test/wasm-check.mjs --jar assess/26.3.jar --exe release/win-unpacked/Starlit鎶曞奖绠＄悊鍣?exe
  *
  * Builds a texture pack from the given client jar, imports one sample, switches
  * the viewer to the WASM engine and reports:
@@ -11,7 +11,7 @@
  *   - whether a manual invalidate()/focusOnSchematics() makes the model appear
  */
 import { spawn } from 'node:child_process';
-import { mkdirSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, readdirSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 
@@ -25,7 +25,10 @@ const arg = (name) => {
 };
 const packagedExe = arg('--exe');
 const textureJar = arg('--jar');
-const sample = arg('--sample') ?? join(root, 'samples/红石钟楼___可堆叠时钟.litematic');
+const samplesDir = join(root, 'samples');
+const sample =
+  arg('--sample') ??
+  join(samplesDir, readdirSync(samplesDir).find((file) => file.endsWith('.litematic')) ?? '');
 
 if (!existsSync(sample)) throw new Error(`missing sample: ${sample}`);
 if (textureJar && !existsSync(textureJar)) throw new Error(`missing jar: ${textureJar}`);
@@ -208,7 +211,7 @@ try {
     btn?.click();
     return Boolean(btn);
   })()`);
-  await wait(9000);
+  await wait(30000);
 
   const before = await cdp.eval(probe);
   await cdp.shot(join(outDir, 'wasm-before.png'));
@@ -243,6 +246,21 @@ try {
   })()`);
   console.log('[wasm] state', JSON.stringify(report.poke));
 
+  // Ask the library to rebuild the schematic's meshes explicitly.
+  report.rebuild = await cdp.eval(`(() => {
+    const r = window.__LIB_VIEWER__?.renderer;
+    const o = r ? [...r.schematicManager.schematics.values()][0] : null;
+    if (!o) return { ok: false, reason: 'no object' };
+    try {
+      o.rebuildMesh?.();
+      return { ok: true, hasRebuild: typeof o.rebuildMesh, visible: o.visible };
+    } catch (err) {
+      return { ok: false, error: String(err && err.stack ? err.stack : err) };
+    }
+  })()`);
+  console.log('[wasm] rebuild', JSON.stringify(report.rebuild));
+  await wait(7000);
+
   await wait(4000);
   const after = await cdp.eval(probe);
   await cdp.shot(join(outDir, 'wasm-after-poke.png'));
@@ -267,3 +285,4 @@ try {
 writeFileSync(join(outDir, 'report.json'), JSON.stringify(report, null, 2));
 console.log('RESULT ' + JSON.stringify({ userData, steps: report.steps, poke: report.poke }, null, 2));
 process.exit(0);
+

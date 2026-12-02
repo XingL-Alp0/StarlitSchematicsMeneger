@@ -3,11 +3,14 @@ import { createServer } from 'vite';
 import { resolve } from 'node:path';
 import electronPath from 'electron';
 import { syncLodestonePack } from './sync-lodestone-pack.mjs';
+import { syncWasmEngine } from './sync-wasm-engine.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 
 // The Lodestone default pack is gitignored; refresh it from node_modules first.
 syncLodestonePack();
+// The WASM engine ships its own runtime files (worker + wasm); copy them as-is.
+syncWasmEngine();
 
 const server = await createServer({
   configFile: resolve(root, 'vite.config.ts'),

@@ -18,7 +18,7 @@ import {
   writeFileAtomic,
   writeJson,
 } from './util.mjs';
-import { suggestTags, withColorTags } from './tags.mjs';
+import { suggestTags, withAutoColors, withColorTags } from './tags.mjs';
 
 const INFO_FILE = 'info.json';
 const MAIN_FILE = 'main.litematic';
@@ -230,10 +230,15 @@ export class LibraryService {
       favorite: false,
       removed: false,
     };
-    const auto = withColorTags(
-      suggestTags(
+    const auto = withAutoColors(
+      withColorTags(
+        suggestTags(
+          this.config.data.tags.categories,
+          { size: doc.size, totalVolume: doc.totalVolume, totalBlocks: doc.totalBlocks },
+          info.mainCategory,
+        ),
+        doc,
         this.config.data.tags.categories,
-        { size: doc.size, totalVolume: doc.totalVolume, totalBlocks: doc.totalBlocks },
         info.mainCategory,
       ),
       doc,
@@ -360,8 +365,13 @@ export class LibraryService {
       versions,
       updatedAt: nowStamp(),
     };
-    const auto = withColorTags(
-      suggestTags(this.config.data.tags.categories, next),
+    const auto = withAutoColors(
+      withColorTags(
+        suggestTags(this.config.data.tags.categories, next),
+        doc,
+        this.config.data.tags.categories,
+        next.mainCategory,
+      ),
       doc,
       this.config.data.tags.categories,
       next.mainCategory,

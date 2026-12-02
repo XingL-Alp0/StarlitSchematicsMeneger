@@ -79,6 +79,29 @@ export function sizeRuleTags(thresholds = DEFAULT_SIZE_THRESHOLDS) {
     },
   ];
 }
+/**
+ * A fixed 12-colour palette.  These are *colour* tags — a build may carry
+ * several at once (red roof + grey stone walls) — as opposed to 配色方案 which
+ * describes roles (wall/floor).  Palette ids are shared across categories.
+ *
+ * Declared before `defaultCategories()` because the default taxonomy uses it
+ * at module-init time.
+ */
+export const COLOR_FAMILIES = [
+  { id: 'color_red', label: '红', color: '#d94b4b' },
+  { id: 'color_orange', label: '橙', color: '#e08a3c' },
+  { id: 'color_yellow', label: '黄', color: '#ded64c' },
+  { id: 'color_green', label: '绿', color: '#57b364' },
+  { id: 'color_cyan', label: '青', color: '#3fb1ad' },
+  { id: 'color_blue', label: '蓝', color: '#4a7fd0' },
+  { id: 'color_purple', label: '紫', color: '#8a63c4' },
+  { id: 'color_pink', label: '粉', color: '#d977a3' },
+  { id: 'color_brown', label: '棕', color: '#8d6039' },
+  { id: 'color_white', label: '白', color: '#e4e4de' },
+  { id: 'color_gray', label: '灰', color: '#8d9296' },
+  { id: 'color_black', label: '黑', color: '#2f3438' },
+];
+
 export function defaultCategories() {
   return [
     {
@@ -146,6 +169,13 @@ export function defaultCategories() {
             { id: 'floor_carpet', label: '地面-地毯', color: '#c96a6a' },
           ],
         },
+        {
+          id: '__CAT__:color',
+          label: '颜色',
+          multiple: true,
+          display: 'colors',
+          tags: colorFamilyTags(),
+        },
       ],
     },
     {
@@ -187,6 +217,13 @@ export function defaultCategories() {
             { id: 'rs_silent', label: '静音' },
           ],
         },
+        {
+          id: '__CAT__:color',
+          label: '颜色',
+          multiple: true,
+          display: 'colors',
+          tags: colorFamilyTags(),
+        },
       ],
     },
     {
@@ -212,6 +249,13 @@ export function defaultCategories() {
             { id: 'misc_collection', label: '收集' },
             { id: 'misc_test', label: '测试' },
           ],
+        },
+        {
+          id: '__CAT__:color',
+          label: '颜色',
+          multiple: true,
+          display: 'colors',
+          tags: colorFamilyTags(),
         },
       ],
     },
@@ -370,6 +414,131 @@ export function colorGroupId(categories, categoryId) {
   return undefined;
 }
 
+/* ------------------------------------------------------------------ */
+/* Colour tags (调色板标签)                                           */
+/* ------------------------------------------------------------------ */
+
+/** Fresh palette tags for the tag editor / normaliser. */
+export function colorFamilyTags() {
+  return COLOR_FAMILIES.map((family) => ({ ...family }));
+}
+
+const COLOR_PREFIXES = [
+  ['light_blue', 'color_cyan'],
+  ['light_gray', 'color_gray'],
+  ['white', 'color_white'],
+  ['gray', 'color_gray'],
+  ['black', 'color_black'],
+  ['brown', 'color_brown'],
+  ['red', 'color_red'],
+  ['orange', 'color_orange'],
+  ['yellow', 'color_yellow'],
+  ['lime', 'color_green'],
+  ['green', 'color_green'],
+  ['cyan', 'color_cyan'],
+  ['blue', 'color_blue'],
+  ['purple', 'color_purple'],
+  ['magenta', 'color_pink'],
+  ['pink', 'color_pink'],
+];
+
+const WOOD_RE2 = /^(stripped_)?(oak|spruce|birch|jungle|acacia|dark_oak|mangrove|cherry|pale_oak|bamboo)(_|$)/;
+const RED_RE = /(crimson|netherrack|nether_brick|magma|lava|redstone|^red_|^bricks?($|_))/;
+const CYAN_RE = /(warped|prismarine|copper|cyan_)/;
+const STONE_RE2 = /(stone|deepslate|andesite|diorite|granite|tuff|gravel|basalt|blackstone|flint|iron|anvil|cauldron)/;
+const WHITE_RE2 = /(quartz|calcite|snow|bone|white_|diorite)/;
+const SAND_RE2 = /(sand$|sandstone)/;
+const GREEN_RE2 = /(leaves|grass|moss|vine|kelp|lily|cactus|bamboo$|sculk|azalea)/;
+const BLUE_RE2 = /(water|ice|blue_)/;
+const BLACK_RE2 = /(obsidian|blackstone|coal|charcoal)/;
+const BROWN_RE2 = /(dirt|mud|terracotta|coarse|podzol|mycelium|hay|barrel|chest)/;
+const YELLOW_RE2 = /(glowstone|lantern|torch|campfire|shroomlight|honey|gold|amethyst?|sea_lantern)/;
+
+/**
+ * Coarse colour family of a block id, read from its name.
+ * Name-based so it works without a texture pack.
+ * @param {string} short block id without the `minecraft:` prefix
+ * @returns {string | null} palette tag id (`color_*`)
+ */
+export function blockColorFamily(short) {
+  const name = String(short ?? '').replace(/^minecraft:/, '');
+  if (!name) return null;
+  for (const [prefix, family] of COLOR_PREFIXES) {
+    if (name === prefix || name.startsWith(`${prefix}_`)) return family;
+  }
+  if (RED_RE.test(name)) return 'color_red';
+  if (CYAN_RE.test(name)) return 'color_cyan';
+  if (BLACK_RE2.test(name)) return 'color_black';
+  if (WHITE_RE2.test(name)) return 'color_white';
+  if (YELLOW_RE2.test(name)) return 'color_yellow';
+  if (WOOD_RE2.test(name)) return 'color_brown';
+  if (GREEN_RE2.test(name)) return 'color_green';
+  if (SAND_RE2.test(name)) return 'color_yellow';
+  if (BLUE_RE2.test(name)) return 'color_blue';
+  if (STONE_RE2.test(name)) return 'color_gray';
+  if (BROWN_RE2.test(name)) return 'color_brown';
+  return null;
+}
+
+/**
+ * Rank colour families for a build.
+ * @param {Map<string, number> | Array<{short: string, count: number}> | Array<[string, number]>} counts
+ * @param {{ minShare?: number, limit?: number }} [options]
+ * @returns {Array<{ id: string, label: string, color: string, share: number }>}
+ */
+export function colorFamiliesFromCounts(counts, options = {}) {
+  const { minShare = 0.12, limit = 3 } = options;
+  const entries = counts instanceof Map
+    ? [...counts.entries()]
+    : (counts ?? []).map((entry) => (Array.isArray(entry) ? entry : [entry.short, entry.count]));
+  const totals = new Map();
+  let colored = 0;
+  for (const [short, count] of entries) {
+    const family = blockColorFamily(short);
+    const n = Number(count) || 0;
+    if (!family || n <= 0) continue;
+    colored += n;
+    totals.set(family, (totals.get(family) ?? 0) + n);
+  }
+  if (colored === 0) return [];
+  return [...totals.entries()]
+    .map(([id, count]) => {
+      const meta = COLOR_FAMILIES.find((f) => f.id === id);
+      return { id, label: meta?.label ?? id, color: meta?.color ?? '#999999', share: count / colored };
+    })
+    .filter((family) => family.share >= minShare)
+    .sort((a, b) => b.share - a.share)
+    .slice(0, limit);
+}
+
+/** Id of the palette (颜色) group, matched by its `color_*` tags. */
+export function colorFamilyGroupId(categories, categoryId) {
+  const scoped = (categories ?? []).filter((c) => c.id === categoryId);
+  const pools = scoped.length > 0 ? [scoped, categories ?? []] : [categories ?? []];
+  for (const pool of pools) {
+    for (const category of pool) {
+      for (const group of category.groups ?? []) {
+        if ((group.tags ?? []).some((t) => /^color_/.test(t.id))) return group.id;
+      }
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Merge auto-detected colour families into a suggestion map.
+ * Reads `doc.stats.topBlocks` so it needs no extra parsing pass.
+ */
+export function withAutoColors(suggestions, doc, categories, categoryId) {
+  const families = colorFamiliesFromCounts(doc?.stats?.topBlocks ?? doc?.colorFamilies ?? []);
+  if (families.length === 0) return suggestions;
+  const groupId = colorFamilyGroupId(categories, categoryId);
+  if (!groupId) return suggestions;
+  const merged = { ...(suggestions ?? {}) };
+  merged[groupId] = [...new Set([...(merged[groupId] ?? []), ...families.map((f) => f.id)])];
+  return merged;
+}
+
 /** Merge detected colour tags into a suggestion map (idempotent). */
 export function withColorTags(suggestions, doc, categories, categoryId) {
   const detected = colorTagsFromBands(doc?.colorBands);
@@ -475,6 +644,24 @@ export function normaliseTagConfig(input) {
     });
   }
   if (normalised.length === 0) normalised.push(...base.categories);
+  // Configs saved before colour tags existed get the palette group appended, so
+  // every user can tag builds by colour without editing the taxonomy first.
+  for (const category of normalised) {
+    if (category.kind !== 'builtin') continue;
+    const hasPalette = category.groups.some((g) => (g.tags ?? []).some((t) => /^color_/.test(t.id)));
+    if (hasPalette) continue;
+    const groupId = `${category.id}:color`;
+    if (usedGroupIds.has(groupId)) continue;
+    usedGroupIds.add(groupId);
+    const designIndex = category.groups.findIndex((g) => (g.tags ?? []).some((t) => /^(wall_|floor_)/.test(t.id)));
+    category.groups.splice(designIndex >= 0 ? designIndex + 1 : category.groups.length, 0, {
+      id: groupId,
+      label: '颜色',
+      multiple: true,
+      display: 'colors',
+      tags: colorFamilyTags(),
+    });
+  }
   const defaultCategory = normalised.some((c) => c.id === input.defaultCategory)
     ? input.defaultCategory
     : normalised[0].id;

@@ -78,3 +78,35 @@ export function resolveColor(name) {
 export function colorCss(name) {
   return hexToCss(resolveColor(name));
 }
+
+function parseHex(hex) {
+  const s = String(hex ?? '').replace('#', '');
+  const n = parseInt(s.length === 3 ? s.replace(/(.)/g, '$1$1') : s, 16);
+  return [(n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff];
+}
+
+/** Euclidean RGB distance between two `#rrggbb` colours (0..441). */
+export function hexDistance(a, b) {
+  const [r1, g1, b1] = parseHex(a);
+  const [r2, g2, b2] = parseHex(b);
+  return Math.sqrt((r1 - r2) ** 2 + (g1 - g2) ** 2 + (b1 - b2) ** 2);
+}
+
+/**
+ * Pick the palette entry whose colour is closest to `hex`.
+ * @param {Array<{ id: string, color?: string }>} entries
+ * @returns {T | null}
+ */
+export function nearestByColor(entries, hex) {
+  let best = null;
+  let bestDistance = Infinity;
+  for (const entry of entries ?? []) {
+    if (!entry?.color) continue;
+    const distance = hexDistance(entry.color, hex);
+    if (distance < bestDistance) {
+      best = entry;
+      bestDistance = distance;
+    }
+  }
+  return best;
+}

@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import { Icon, type IconName } from './Icon';
-import { useApp, projectionMatches, allTagsFlat, sortProjections, type Filters } from '../store';
-import type { AppConfig, Projection, TagCategory } from '../types';
+import { useApp, colorGroupFor, projectionMatches, allTagsFlat, sortProjections, type Filters } from '../store';
+import { hexDistance } from '@shared/colors.js';
+import type { AppConfig, Projection, TagCategory, TagNode } from '../types';
 import { formatBytes } from '../lib/format';
 
 const CATEGORY_ICONS: Record<string, IconName> = {
@@ -57,7 +58,24 @@ export function Sidebar() {
   const activeFilterCount =
     Object.values(filters.tags).reduce((acc, v) => acc + v.length, 0) +
     (filters.onlyFavorites ? 1 : 0) +
-    (filters.sizeMin != null || filters.sizeMax != null ? 1 : 0);
+    (filters.sizeMin != null || filters.sizeMax != null ? 1 : 0) +
+    (filters.color ? 1 : 0);
+
+  const palette = colorGroupFor(config, filters.category === '__all__' ? undefined : filters.category);
+  const matchedColor = useMemo<TagNode | null>(() => {
+    if (!filters.color) return null;
+    let best: TagNode | null = null;
+    let bestDistance = Infinity;
+    for (const tag of palette?.tags ?? []) {
+      if (!tag.color) continue;
+      const distance = hexDistance(tag.color, filters.color);
+      if (distance < bestDistance) {
+        best = tag;
+        bestDistance = distance;
+      }
+    }
+    return best;
+  }, [filters.color, palette]);
 
   return (
     <aside className="rail">
@@ -106,7 +124,7 @@ export function Sidebar() {
             <span>筛选</span>
             {activeFilterCount > 0 ? (
               <button
-                onClick={() => setFilters({ tags: {}, onlyFavorites: false, sizeMin: null, sizeMax: null })}
+                onClick={() => setFilters({ tags: {}, onlyFavorites: false, sizeMin: null, sizeMax: null, color: null })}
                 title="清除筛选"
               >
                 <Icon name="x" size={12} />
@@ -134,7 +152,10 @@ export function Sidebar() {
           </button>
 
           <div className="tag-filters">
-            {activeCategory?.groups.map((group) => (
+            {activeCategory?.groups
+              // Colour tags have their own dedicated filter below; listing them twice is noise.
+              .filter((group) => !(group.tags ?? []).some((tag) => /^color_/.test(tag.id)))
+              .map((group) => (
               <div key={group.id} className="tag-group">
                 <div className="tag-group__head">
                   <span className="tag-group__label">{group.label}</span>
@@ -192,6 +213,51 @@ export function Sidebar() {
                   </button>
                 );
               })}
+            </div>
+          </div>
+
+          <div className="tag-group">
+            <div className="tag-group__head">
+              <span className="tag-group__label">颜色</span>
+              {filters.color ? (
+                <span className="tag-group__mode" style={{ color: 'var(--text-2)' }}>
+                  {matchedColor ? `匹配：${matchedColor.label}` : '自定义'}
+                </span>
+              ) : null}
+            </div>
+            <div className="color-filter">
+              <label className="color-filter__pick" title="选择颜色">
+                <input
+                  type="color"
+                  value={filters.color ?? '#4a7fd0'}
+                  onChange={(e) => setFilters({ color: e.target.value })}
+                />
+                <span
+                  className="color-filter__preview"
+                  style={{ background: filters.color ?? 'transparent' }}
+                />
+              </label>
+              <div className="color-filter__dots">
+                {(palette?.tags ?? []).map((tag) => (
+                  <button
+                    key={tag.id}
+                    className={`color-dot${matchedColor?.id === tag.id ? ' is-on' : ''}`}
+                    style={{ background: tag.color }}
+                    title={tag.label}
+                    onClick={() => setFilters({ color: matchedColor?.id === tag.id ? null : tag.color ?? null })}
+                  />
+                ))}
+              </div>
+              {filters.color ? (
+                <button
+                  className="icon-btn"
+                  title="清除颜色"
+                  onClick={() => setFilters({ color: null })}
+                  style={{ width: 20, height: 20 }}
+                >
+                  <Icon name="x" size={11} />
+                </button>
+              ) : null}
             </div>
           </div>
         </div>

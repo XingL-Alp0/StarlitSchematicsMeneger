@@ -1,7 +1,8 @@
 import { create } from 'zustand';
 import type { AppConfig, GameRoot, LitematicDoc, Projection } from './types';
 import type { ActivePackPayload, GameLibraryFile, GameLibraryScan, ImportOptions, TexturePackMeta } from './bridge';
-import { registerPackColors } from '@shared/colors.js';
+import { registerPackColors, nearestByColor } from '@shared/colors.js';
+import { blockSearchWords } from '@shared/block-names.js';
 
 export type ViewKey = 'library' | 'games' | 'tags' | 'settings';
 export type SortKey = 'addtime_desc' | 'addtime_asc' | 'name_asc' | 'blocks_desc' | 'size_desc' | 'volume_desc';
@@ -19,6 +20,8 @@ export interface Filters {
   onlyFavorites: boolean;
   sizeMin: number | null;
   sizeMax: number | null;
+  /** Palette colour chosen with the picker, matched to the nearest colour tag. */
+  color: string | null;
 }
 
 export interface Toast {
@@ -121,6 +124,8 @@ interface State {
   setChecked(ids: string[]): void;
   clearChecked(): void;
   batchAddTags(tags: Record<string, string[]>, mode?: 'merge' | 'replace'): Promise<void>;
+  /** Apply one tag to an explicit list of projections (used by the Tags view). */
+  applyTagToProjections(groupId: string, tagId: string, ids: string[], multiple: boolean): Promise<number>;
   batchSetCategory(categoryId: string): Promise<void>;
   batchDelete(): Promise<void>;
   refreshDoc(): Promise<void>;
@@ -135,6 +140,7 @@ const emptyFilters: Filters = {
   onlyFavorites: false,
   sizeMin: null,
   sizeMax: null,
+  color: null,
 };
 
 let toastSeq = 0;
@@ -698,6 +704,24 @@ export const useApp = create<State>((set, get) => ({
     get().toast('success', `已为 ${done} 个投影${mode === 'replace' ? '替换' : '追加'}标签`);
   },
 
+  async applyTagToProjections(groupId, tagId, ids, multiple) {
+    let done = 0;
+    for (const id of ids) {
+      const projection = get().projections.find((p) => p.id === id);
+      if (!projection) continue;
+      const current = projection.tags?.[groupId] ?? [];
+      const next = multiple ? (current.includes(tagId) ? current : [...current, tagId]) : [tagId];
+      if (next === current) continue;
+      try {
+        await get().updateProjection(id, { tags: { ...(projection.tags ?? {}), [groupId]: next } });
+        done += 1;
+      } catch {
+        /* updateProjection already reports */
+      }
+    }
+    return done;
+  },
+
   async batchSetCategory(categoryId) {
     const ids = get().checkedIds;
     let done = 0;
@@ -804,6 +828,25 @@ export function tagLabel(config: AppConfig | null, tagId: string, categoryId?: s
 }
 
 /**
+ * The colour-tag group (`color_*`) that applies to `categoryId`, falling back
+ * to any category's palette.  Shared by the sidebar filter so the picker can
+ * show which palette entry the chosen colour lands on.
+ */
+export function colorGroupFor(config: AppConfig | null | undefined, categoryId?: string): import('./types').TagGroup | undefined {
+  const categories = config?.tags.categories ?? [];
+  const scoped = categoryId ? categories.filter((c) => c.id === categoryId) : [];
+  const pools = scoped.length > 0 ? [scoped, categories] : [categories];
+  for (const pool of pools) {
+    for (const category of pool) {
+      for (const group of category.groups) {
+        if (group.tags.some((tag) => tag.id.startsWith('color_'))) return group;
+      }
+    }
+  }
+  return undefined;
+}
+
+/**
  * @param {AppConfig | null} [config] when provided, tag/group/category labels are
  *   searchable too (tags are stored as ids like `size_small`, which users never
  *   type).
@@ -819,6 +862,16 @@ export function projectionMatches(
     if (tagIds.length === 0) continue;
     const own = p.tags?.[groupId] ?? [];
     if (!tagIds.some((t) => own.includes(t))) return false;
+  }
+  if (filters.color) {
+    const group = colorGroupFor(config, p.mainCategory);
+    const nearest = group ? nearestByColor(group.tags, filters.color) : null;
+    // Unknown colour group (custom taxonomy): keep the filter inert rather
+    // than hiding every projection without explanation.
+    if (nearest) {
+      const own = p.tags?.[group!.id] ?? [];
+      if (!own.includes(nearest.id)) return false;
+    }
   }
   if (filters.search.trim()) {
     const q = filters.search.trim().toLowerCase();
@@ -845,7 +898,8 @@ export function projectionMatches(
       p.minecraftVersion,
       ...Object.values(tags).flat(),
       ...labelWords,
-      ...(p.topBlocks ?? []).map((b) => b.short),
+      // Block names in English and Chinese: "石英楼梯", "quartz stairs".
+      ...(p.topBlocks ?? []).flatMap((b) => blockSearchWords(b.short)),
     ]
       .filter(Boolean)
       .join(' ')

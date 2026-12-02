@@ -31,7 +31,11 @@ function collectTagViews(p: Projection, config: AppConfig | null): TagView[] {
   // across categories but rendered labels (e.g. size thresholds) can differ.
   for (const category of config.tags.categories) {
     if (category.id !== p.mainCategory) continue;
-    for (const group of category.groups) {
+    // Colour tags first: the size/type groups can easily fill the four chip slots.
+    const groups = [...category.groups].sort(
+      (a, b) => Number((b.tags ?? []).some((t) => /^color_/.test(t.id))) - Number((a.tags ?? []).some((t) => /^color_/.test(t.id))),
+    );
+    for (const group of groups) {
       const ids = p.tags?.[group.id] ?? [];
       for (const id of ids) {
         if (seen.has(id)) continue;

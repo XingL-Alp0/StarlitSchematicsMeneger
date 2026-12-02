@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Icon } from './Icon';
 import { SectionHead } from './Common';
+import { TagProjectionPicker } from './TagProjectionPicker';
 import { useApp, allTagsFlat } from '../store';
 import type { TagCategory, TagConfig, TagGroup, TagNode } from '../types';
 import { sizeLabel } from '../lib/format';
@@ -13,6 +14,7 @@ export function TagsView() {
   const [dirty, setDirty] = useState(false);
   const [newCategory, setNewCategory] = useState('');
   const [newTag, setNewTag] = useState<Record<string, string>>({});
+  const [picker, setPicker] = useState<{ groupId: string; tag: TagNode; multiple: boolean } | null>(null);
 
   useEffect(() => {
     if (config?.tags && !dirty) setDraft(structuredClone(config.tags));
@@ -89,6 +91,15 @@ export function TagsView() {
     });
   };
 
+  const setTagColor = (categoryId: string, groupId: string, tagId: string, color: string) => {
+    update((d) => {
+      const cat = d.categories.find((c) => c.id === categoryId);
+      const grp = cat?.groups.find((g) => g.id === groupId);
+      const tag = grp?.tags.find((t) => t.id === tagId);
+      if (tag) tag.color = color;
+    });
+  };
+
   const removeCategory = (categoryId: string) => {
     if (!window.confirm('删除该分类及其所有标签？已有投影的标签数据不会被删除，但将不再显示。')) return;
     update((d) => {
@@ -138,7 +149,7 @@ export function TagsView() {
         <div className="main__heading">
           <h1>标签规则</h1>
           <span>
-            {draft.categories.length} 个分类 · {totalTags} 个标签 · 自动规则按体积/边长匹配
+            {draft.categories.length} 个分类 · {totalTags} 个标签 · 点标签后的「投影」可批量分配
           </span>
         </div>
         <div className="main__header-actions">
@@ -218,9 +229,27 @@ export function TagsView() {
                               ) : null}
                               {tag.label}
                               {tag.rule ? <span className="tag-editor-tag__rule">AUTO</span> : null}
-                              <span className="dim" style={{ fontFamily: 'var(--font-mono)', fontSize: 9 }}>
+                              <span
+                                className="dim"
+                                style={{ fontFamily: 'var(--font-mono)', fontSize: 9 }}
+                                title="使用该标签的投影数"
+                              >
                                 {usage.get(tag.id) ?? 0}
                               </span>
+                              <button
+                                className="tag-editor-tag__act"
+                                onClick={() => setPicker({ groupId: group.id, tag, multiple: group.multiple })}
+                                title="批量把该标签加到投影"
+                              >
+                                投影
+                              </button>
+                              <label className="tag-editor-tag__color" title="标签颜色（筛选与展示用）">
+                                <input
+                                  type="color"
+                                  value={tag.color ?? '#8d9296'}
+                                  onChange={(e) => setTagColor(category.id, group.id, tag.id, e.target.value)}
+                                />
+                              </label>
                               {tag.rule ? null : (
                                 <button onClick={() => removeTag(category.id, group.id, tag.id)} title="删除标签">
                                   <Icon name="x" size={10} />
@@ -321,6 +350,10 @@ export function TagsView() {
                 <div className="panel__desc" style={{ marginBottom: 8 }}>
                   带 <span className="tag-editor-tag__rule">AUTO</span> 的标签会在导入时根据投影数据自动建议，导入后可手动调整。
                 </div>
+                <div className="panel__desc" style={{ marginBottom: 8 }}>
+                  「颜色」分组使用 12 色调色板：导入时会按方块名自动识别最多 3 个主色，也可在投影详情里手动勾选多个；
+                  每个标签右侧的色块可改颜色，侧栏的颜色筛选按该颜色匹配。
+                </div>
                 <div className="kv">
                   <span className="kv__k">体积</span>
                   <span className="kv__v kv__v--text">包围盒长×宽×高，单位：方块</span>
@@ -354,6 +387,15 @@ export function TagsView() {
           </div>
         </div>
       </div>
+
+      {picker ? (
+        <TagProjectionPicker
+          groupId={picker.groupId}
+          tag={picker.tag}
+          multiple={picker.multiple}
+          onClose={() => setPicker(null)}
+        />
+      ) : null}
     </>
   );
 }

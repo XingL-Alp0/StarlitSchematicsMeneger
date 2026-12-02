@@ -8,6 +8,7 @@ import type { LitematicDoc, Projection } from '../types';
 import { compactNumber, formatBytes, formatDate, relativeTime, sizeLabel } from '../lib/format';
 import { colorCss } from '@shared/colors.js';
 import { shortName } from '@shared/blocks.js';
+import { blockNameZh } from '@shared/block-names.js';
 
 type TabKey = 'overview' | 'tags' | 'gallery' | 'versions';
 
@@ -120,11 +121,15 @@ export function ProjectionDetail({
 
   const blocks = useMemo(() => {
     const list = (projection?.topBlocks?.length ? projection.topBlocks : doc?.stats.topBlocks) ?? [];
-    return list.slice(0, 14).map((b) => ({
-      ...b,
-      color: colorCss(shortName(b.short)),
-      label: shortName(b.short),
-    }));
+    return list.slice(0, 14).map((b) => {
+      const short = shortName(b.short);
+      return {
+        ...b,
+        color: colorCss(short),
+        // Chinese name when we can compose one, English id otherwise.
+        label: blockNameZh(short) || short,
+      };
+    });
   }, [projection?.topBlocks, doc?.stats.topBlocks, colorTableVersion]);
 
   const gallery = projection?.gallery ?? [];
@@ -325,7 +330,7 @@ export function ProjectionDetail({
                 {blocks.map((b) => (
                   <div key={b.short} className="block-row">
                     <span className="block-row__swatch" style={{ background: b.color }} />
-                    <span className="block-row__name" title={b.short}>
+                    <span className="block-row__name" title={`${b.short} · ${b.label}`}>
                       {b.label}
                     </span>
                     <span className="block-row__bar">

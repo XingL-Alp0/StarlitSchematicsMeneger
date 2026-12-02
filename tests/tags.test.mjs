@@ -1,10 +1,13 @@
-import assert from 'node:assert/strict';
+﻿import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   DEFAULT_TAG_CONFIG,
   applySizeThresholds,
+  blockColorFamily,
   blockMaterial,
   buildDefaultCategories,
+  colorFamiliesFromCounts,
+  colorFamilyGroupId,
   colorGroupId,
   colorTagsFromBands,
   evalRule,
@@ -12,6 +15,7 @@ import {
   projectionFacts,
   sizeRuleTags,
   suggestTags,
+  withAutoColors,
   withColorTags,
   TAG_SCHEMA_VERSION,
 } from '../src/shared/tags.js';
@@ -154,3 +158,71 @@ test('withColorTags writes into the category colour group', () => {
   assert.deepEqual(merged[groupId], ['wall_wood', 'floor_carpet']);
 });
 
+
+test('every builtin category ships a colour palette group', () => {
+  for (const category of DEFAULT_TAG_CONFIG.categories) {
+    const group = category.groups.find((g) => g.id === `${category.id}:color`);
+    assert.ok(group, `${category.id} has no colour group`);
+    assert.equal(group.display, 'colors');
+    assert.equal(group.multiple, true);
+    assert.equal(group.tags.length, 12);
+    assert.ok(group.tags.every((tag) => /^color_/.test(tag.id) && /^#[0-9a-f]{6}$/i.test(tag.color)));
+  }
+});
+
+test('normaliseTagConfig backfills the colour group into older configs', () => {
+  const older = structuredClone(DEFAULT_TAG_CONFIG);
+  for (const category of older.categories) category.groups = category.groups.filter((g) => !g.id.endsWith(':color'));
+  const normalised = normaliseTagConfig(older);
+  for (const category of normalised.categories) {
+    assert.ok(
+      category.groups.some((g) => (g.tags ?? []).some((t) => /^color_/.test(t.id))),
+      `${category.id} missing colour palette after migration`,
+    );
+  }
+  // Idempotent: a second pass must not duplicate the group.
+  const twice = normaliseTagConfig(normalised);
+  const building = twice.categories.find((c) => c.id === 'building');
+  assert.equal(building.groups.filter((g) => g.id === 'building:color').length, 1);
+});
+
+test('blockColorFamily reads colour names and materials', () => {
+  assert.equal(blockColorFamily('red_wool'), 'color_red');
+  assert.equal(blockColorFamily('light_blue_concrete'), 'color_cyan');
+  assert.equal(blockColorFamily('white_terracotta'), 'color_white');
+  assert.equal(blockColorFamily('blackstone'), 'color_black');
+  assert.equal(blockColorFamily('oak_planks'), 'color_brown');
+  assert.equal(blockColorFamily('spruce_log'), 'color_brown');
+  assert.equal(blockColorFamily('stone_bricks'), 'color_gray');
+  assert.equal(blockColorFamily('deepslate_tiles'), 'color_gray');
+  assert.equal(blockColorFamily('sand'), 'color_yellow');
+  assert.equal(blockColorFamily('glass'), null);
+  assert.equal(blockColorFamily(''), null);
+});
+
+test('colorFamiliesFromCounts keeps the dominant colours only', () => {
+  const families = colorFamiliesFromCounts([
+    { short: 'oak_planks', count: 600 },
+    { short: 'stone_bricks', count: 300 },
+    { short: 'glass', count: 100 },
+  ]);
+  assert.deepEqual(families.map((f) => f.id), ['color_brown', 'color_gray']);
+  assert.ok(Math.abs(families[0].share - 2 / 3) < 1e-9);
+  assert.deepEqual(colorFamiliesFromCounts([]), []);
+  assert.deepEqual(colorFamiliesFromCounts(new Map(), {}), []);
+});
+
+test('withAutoColors writes detected colours into the category palette group', () => {
+  const categories = structuredClone(buildDefaultCategories());
+  const groupId = colorFamilyGroupId(categories, 'building');
+  assert.equal(groupId, 'building:color');
+  const merged = withAutoColors(
+    { 'building:size': ['size_medium'] },
+    { stats: { topBlocks: [{ short: 'red_wool', count: 80 }, { short: 'stone_bricks', count: 20 }] } },
+    categories,
+    'building',
+  );
+  assert.deepEqual(merged['building:size'], ['size_medium']);
+  assert.deepEqual(merged[groupId], ['color_red', 'color_gray']);
+  assert.equal(withAutoColors({}, { stats: { topBlocks: [] } }, categories, 'building')['building:color'], undefined);
+});

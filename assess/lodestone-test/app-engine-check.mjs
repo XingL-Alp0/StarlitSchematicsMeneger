@@ -9,13 +9,16 @@
  */
 import { spawn } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync, existsSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const electronPath = require('electron');
 
 const root = resolve(import.meta.dirname, '../..');
+const exeIndex = process.argv.indexOf('--exe');
+/** Optional: drive a packaged build instead of the dev checkout. */
+const packagedExe = exeIndex >= 0 ? resolve(process.argv[exeIndex + 1]) : null;
 const outDir = join(root, 'verify-out/lodestone-app');
 const userData = join(outDir, 'userdata');
 const port = 9500 + Math.floor(Math.random() * 300);
@@ -124,7 +127,9 @@ const env = {
 };
 delete env.ELECTRON_RUN_AS_NODE;
 
-const child = spawn(electronPath, [root], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env });
+const child = packagedExe
+  ? spawn(packagedExe, [], { cwd: dirname(packagedExe), stdio: ['ignore', 'pipe', 'pipe'], env })
+  : spawn(electronPath, [root], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env });
 let childLog = '';
 child.stdout.on('data', (d) => (childLog += d.toString()));
 child.stderr.on('data', (d) => (childLog += d.toString()));
@@ -138,7 +143,7 @@ try {
   await cdp.send('Runtime.enable');
   await cdp.send('Page.enable');
 
-  await waitFor(cdp, 'Boolean(window.starlit)');
+  await waitFor(cdp, 'Boolean(window.starlit && window.__STARLIT__)');
   await cdp.eval('window.starlit.config.update({ firstRunDone: true, copyImports: true })');
 
   const imported = await cdp.eval(

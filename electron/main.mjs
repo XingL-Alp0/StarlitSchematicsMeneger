@@ -8,6 +8,7 @@ import { GameScanner } from './lib/scanner.mjs';
 import { TexturePackService } from './lib/packservice.mjs';
 import { normaliseTagConfig, applySizeThresholds } from './lib/tags.mjs';
 import { writeJson, md5 } from './lib/util.mjs';
+import { matchLibraryItem } from './lib/match.mjs';
 
 const isDev = !!process.env.VITE_DEV_SERVER_URL;
 const DEV_URL = process.env.VITE_DEV_SERVER_URL;
@@ -281,22 +282,42 @@ function registerIpc() {
   handle('games:importToLibrary', async (_e, payload = {}) => {
     const files = Array.isArray(payload.files) ? payload.files : [];
     if (files.length === 0) throw new Error('没有选择要导入的文件');
-    const origins = {};
+    const items = await library.list();
+    const imported = [];
+    const errors = [];
     for (const file of files) {
       if (!file?.path) continue;
-      origins[file.path] = {
-        kind: 'game',
-        gameVersion: file.versionId ?? null,
-        gameDir: file.gameDir ?? null,
-        loader: file.loader ?? null,
-        relativePath: file.relativePath ?? null,
-      };
+      try {
+        const raw = await readFile(file.path);
+        const match = matchLibraryItem(items, { path: file.path, fileName: file.name, hash: md5(raw) });
+        if (match && !match.same) {
+          // The game file changed since it was imported: add it as a new version
+          // of the existing projection instead of creating a duplicate.
+          const info = await library.importFile(file.path, {
+            intoId: match.item.id,
+            note: '游戏目录更新',
+          });
+          imported.push(info);
+          continue;
+        }
+        const info = await library.importFile(file.path, {
+          origin: {
+            kind: 'game',
+            path: file.path,
+            gameVersion: file.versionId ?? null,
+            gameDir: file.gameDir ?? null,
+            loader: file.loader ?? null,
+            relativePath: file.relativePath ?? null,
+          },
+          mainCategory: payload.mainCategory,
+          tags: payload.tags,
+        });
+        imported.push(info);
+      } catch (err) {
+        errors.push({ path: file.path, error: err?.message ?? String(err) });
+      }
     }
-    const result = await importPaths(
-      files.map((f) => f.path),
-      { origins, mainCategory: payload.mainCategory, tags: payload.tags },
-    );
-    return result;
+    return { imported, errors };
   });
 
   /* texture packs ------------------------------------------------- */

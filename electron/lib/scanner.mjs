@@ -6,6 +6,7 @@ import { inflateRawSync } from 'node:zlib';
 import { inflateIfNeeded } from '../../src/shared/nbt-node.js';
 import { decodeLitematic } from '../../src/shared/litematic.js';
 import { ensureLitematicExt, md5, pathExists, safeFileName, statSafe } from './util.mjs';
+import { matchLibraryItem } from './match.mjs';
 
 const LITEMATICA_MOD_IDS = ['litematica', 'litematica-fabric', 'litematicaforge', 'litematica-forge', 'malilib', 'masa'];
 
@@ -516,6 +517,7 @@ export class GameScanner {
           const item = {
             ...file,
             alreadyInLibrary: false,
+            updateOf: null,
             hash: null,
             versionId: version.id,
             versionName: version.name,
@@ -527,7 +529,11 @@ export class GameScanner {
               const buf = await readFile(file.path);
               const hash = md5(buf);
               item.hash = hash;
-              item.alreadyInLibrary = libraryHashes.has(hash);
+              // Same bytes anywhere in the archive = duplicate; same file with
+              // different bytes = the user re-saved it, offer it as an update.
+              const match = matchLibraryItem(libraryItems, { path: file.path, fileName: file.name, hash });
+              item.alreadyInLibrary = libraryHashes.has(hash) || Boolean(match?.same);
+              item.updateOf = !item.alreadyInLibrary && match ? match.item.id : null;
               const doc = decodeLitematic(inflateIfNeeded(buf), { includeBlocks: false });
               item.meta = {
                 name: doc.meta.name || basename(file.name, '.litematic'),
@@ -546,6 +552,10 @@ export class GameScanner {
           }
           annotated.push(item);
         }
+        // Updates first, then brand-new files, then already-imported ones, so the
+        // actionable rows are visible without scrolling.
+        const rank = (f) => (f.updateOf ? 0 : f.error ? 3 : f.alreadyInLibrary ? 2 : 1);
+        annotated.sort((a, b) => rank(a) - rank(b) || b.mtime - a.mtime);
         group.versions.push({
           id: version.id,
           name: version.name,
@@ -553,7 +563,8 @@ export class GameScanner {
           hasLitematica: version.hasLitematica,
           dirs: version.schematicDirs ?? [],
           files: annotated,
-          importable: annotated.filter((f) => !f.error && !f.alreadyInLibrary).length,
+          importable: annotated.filter((f) => !f.error && !f.alreadyInLibrary && !f.updateOf).length,
+          updatable: annotated.filter((f) => f.updateOf).length,
           duplicates: annotated.filter((f) => f.alreadyInLibrary).length,
           unreadable: annotated.filter((f) => !!f.error).length,
         });
@@ -565,6 +576,7 @@ export class GameScanner {
       groups: versions,
       totalFiles: versions.reduce((acc, g) => acc + g.versions.reduce((a, v) => a + v.files.length, 0), 0),
       importable: versions.reduce((acc, g) => acc + g.versions.reduce((a, v) => a + v.importable, 0), 0),
+      updatable: versions.reduce((acc, g) => acc + g.versions.reduce((a, v) => a + (v.updatable ?? 0), 0), 0),
       duplicates: versions.reduce((acc, g) => acc + g.versions.reduce((a, v) => a + v.duplicates, 0), 0),
     };
   }

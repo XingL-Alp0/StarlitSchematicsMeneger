@@ -2463,8 +2463,12 @@ textarea.input {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  max-height: 52vh;
+  /* Must actually scroll: without `flex: none` on the group cards they shrink
+     to fit and silently clip their rows instead of overflowing the list. */
+  flex: 0 0 auto;
+  max-height: 56vh;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding-right: 4px;
 }
 
@@ -2473,6 +2477,7 @@ textarea.input {
   border-radius: var(--radius);
   background: rgba(16, 26, 43, 0.4);
   overflow: hidden;
+  flex: 0 0 auto;
 }
 
 .game-import-group__head {

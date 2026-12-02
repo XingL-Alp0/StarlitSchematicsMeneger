@@ -40,6 +40,8 @@ export interface GameLibraryFile {
   mtime: number;
   hash: string | null;
   alreadyInLibrary: boolean;
+  /** Library projection this file updates (same file, different bytes). */
+  updateOf?: string | null;
   versionId: string;
   versionName?: string;
   gameDir?: string;
@@ -64,6 +66,8 @@ export interface GameLibraryVersionGroup {
   dirs: Array<{ path: string; exists: boolean }>;
   files: GameLibraryFile[];
   importable: number;
+  /** Files that already exist but changed on disk (import as a new version). */
+  updatable?: number;
   duplicates: number;
   unreadable: number;
 }
@@ -78,6 +82,7 @@ export interface GameLibraryScan {
   }>;
   totalFiles: number;
   importable: number;
+  updatable?: number;
   duplicates: number;
 }
 

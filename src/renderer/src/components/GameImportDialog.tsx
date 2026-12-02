@@ -49,6 +49,7 @@ export function GameImportDialog() {
 
   const groupTotals = (version: GameLibraryVersionGroup) => ({
     importable: version.importable,
+    updatable: version.updatable ?? 0,
     duplicates: version.duplicates,
     unreadable: version.unreadable,
   });
@@ -76,8 +77,13 @@ export function GameImportDialog() {
             <>
               <span className="hint">
                 已选 <b style={{ color: 'var(--accent)' }}>{selectedCount}</b>
-                {scan ? ` / 可导入 ${scan.importable}` : ''} 个文件
+                {scan ? ` / 可导入 ${scan.importable + (scan.updatable ?? 0)}` : ''} 个文件
               </span>
+              {scan && (scan.updatable ?? 0) > 0 ? (
+                <span className="hint" style={{ marginLeft: 10, color: 'var(--gold)' }}>
+                  {scan.updatable} 个可更新
+                </span>
+              ) : null}
               {scan && scan.duplicates > 0 ? (
                 <span className="hint" style={{ marginLeft: 10 }}>
                   跳过 {scan.duplicates} 个已存在
@@ -186,6 +192,7 @@ export function GameImportDialog() {
                           <div className="grow" />
                           <span className="hint">
                             {totals.importable} 可导入
+                            {totals.updatable > 0 ? ` · ${totals.updatable} 可更新` : ''}
                             {totals.duplicates > 0 ? ` · ${totals.duplicates} 已存在` : ''}
                             {totals.unreadable > 0 ? ` · ${totals.unreadable} 无法解析` : ''}
                           </span>
@@ -243,7 +250,11 @@ export function GameImportDialog() {
                                   </span>
                                 </span>
                                 <span className="game-import-row__tail">
-                                  {file.alreadyInLibrary ? (
+                                  {file.updateOf ? (
+                                    <span className="badge badge--gold" title="游戏目录里的这个文件比库里的新，导入会作为新版本">
+                                      可更新
+                                    </span>
+                                  ) : file.alreadyInLibrary ? (
                                     <span className="badge">已在库中</span>
                                   ) : file.error ? (
                                     <span className="badge badge--danger">无法解析</span>

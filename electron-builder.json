@@ -13,6 +13,16 @@
     "!out/verify-harness.cjs",
     "!out/**/*.map"
   ],
+  "extraFiles": [
+    {
+      "from": "LICENSE",
+      "to": "LICENSE"
+    },
+    {
+      "from": "LICENSE.GPL",
+      "to": "LICENSE.GPL"
+    }
+  ],
   "win": {
     "target": [
       {
@@ -41,7 +51,8 @@
     "shortcutName": "Starlit投影管理器",
     "deleteAppDataOnUninstall": false,
     "installerIcon": "build/icon.ico",
-    "uninstallerIcon": "build/icon.ico"
+    "uninstallerIcon": "build/icon.ico",
+    "license": "LICENSE"
   },
   "compression": "normal",
   "publish": null

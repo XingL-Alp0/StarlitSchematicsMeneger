@@ -264,6 +264,14 @@ export function SettingsView() {
                   <span className="kv__k">运行环境</span>
                   <span className="kv__v">Electron · {config.platform}</span>
                 </div>
+                <div className="kv">
+                  <span className="kv__k">许可证</span>
+                  <span className="kv__v">LGPL-3.0-or-later</span>
+                </div>
+                <div className="panel__desc" style={{ marginTop: 6, fontSize: 11 }}>
+                  本项目以 GNU Lesser General Public License v3 或更高版本授权；第三方组件（Lodestone、three.js）为 MIT。
+                  完整条款见安装目录的 LICENSE / LICENSE.GPL，或 https://www.gnu.org/licenses/lgpl-3.0.html
+                </div>
                 <div className="row mt-12" style={{ gap: 8 }}>
                   <button className="btn btn--sm" onClick={() => window.starlit.config.revealData()}>
                     <Icon name="folderOpen" size={12} />

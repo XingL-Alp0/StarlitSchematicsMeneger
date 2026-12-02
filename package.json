@@ -6,7 +6,7 @@
   "main": "./out/main/index.mjs",
   "type": "module",
   "author": "Starlit",
-  "license": "MIT",
+  "license": "LGPL-3.0-or-later",
   "private": true,
   "scripts": {
     "dev": "node scripts/dev.mjs",

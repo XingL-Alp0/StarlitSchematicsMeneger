@@ -260,8 +260,13 @@ npm run dist         # 产出 release/*.exe（NSIS 安装包）
 
 ## 许可
 
-本项目以 **MIT** 分发，详见 LICENSE。依赖里不再包含 AGPL 组件（原 `schematic-renderer`
-引擎已下线，v0.1.0 安装包仍包含它，按 AGPL-3.0 授权）。
+本项目以 **GNU Lesser General Public License v3.0 or later（LGPL-3.0-or-later）** 分发：
+
+- [LICENSE](LICENSE) — LGPL v3 全文（含项目版权声明）
+- [LICENSE.GPL](LICENSE.GPL) — GPL v3 全文（LGPL v3 以引用方式并入 GPL v3 条款）
+
+第三方组件保留各自许可证，均为 MIT、与 LGPL 兼容：`@mattzh72/lodestone`、three.js。
+此前基于 `schematic-renderer`（AGPL-3.0-only）的 v0.1.0 安装包仍按 AGPL-3.0 授权，自本版起已移除该依赖。
 
 ---
 

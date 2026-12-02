@@ -66,7 +66,7 @@ interface State {
   sort: SortKey;
   selectedId: string | null;
   /** Which 3D engine renders the detail view. */
-  engine: 'custom' | 'library';
+  engine: 'custom' | 'library' | 'lodestone';
   /** Multi-selection for batch operations (independent from the detail panel). */
   checkedIds: string[];
   batchMode: boolean;
@@ -104,7 +104,7 @@ interface State {
   clearFilters(): void;
   setSort(sort: SortKey): void;
   select(id: string | null): Promise<void>;
-  setEngine(engine: 'custom' | 'library'): void;
+  setEngine(engine: 'custom' | 'library' | 'lodestone'): void;
   openImport(paths?: string[]): Promise<void>;
   cancelImport(): void;
   confirmImport(options: { tags?: Record<string, string[]>; mainCategory?: string; name?: string; intoId?: string }): Promise<void>;

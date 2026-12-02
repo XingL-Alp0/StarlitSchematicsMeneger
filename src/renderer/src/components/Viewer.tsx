@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { LibraryViewer } from '../viewer/libraryViewer';
+import { LodestoneViewer } from '../viewer/lodestoneViewer';
 import { Icon } from './Icon';
 import { SceneViewer, VIEW_PRESETS, type ViewPreset } from '../viewer/scene';
 import type { LitematicDoc } from '../types';
@@ -28,9 +29,59 @@ export function Viewer({ doc, loading, onCapture, onReady }: Props) {
   const [fullscreen, setFullscreen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const libCanvasRef = useRef<HTMLCanvasElement>(null);
+  const lodestoneCanvasRef = useRef<HTMLCanvasElement>(null);
   const hostRef = useRef<LibraryViewer | null>(null);
+  const lodestoneRef = useRef<LodestoneViewer | null>(null);
   const engine = useApp((s) => s.engine);
   const setEngine = useApp((s) => s.setEngine);
+
+  // Lodestone (MIT) is the default engine; it renders straight from the bytes.
+  useEffect(() => {
+    if (engine !== 'lodestone') {
+      lodestoneRef.current?.dispose();
+      lodestoneRef.current = null;
+      return;
+    }
+    const canvas = lodestoneCanvasRef.current;
+    if (!canvas) return;
+    const viewer = new LodestoneViewer(canvas);
+    lodestoneRef.current = viewer;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const id = useApp.getState().selectedId;
+        if (!id || cancelled) return;
+        const bytes = await window.starlit.library.rawFile(id);
+        if (cancelled) return;
+        await viewer.load(bytes);
+        // The panel may still be animating in, so size once now and once after
+        // layout settles — a 0-sized viewport would silently draw nothing.
+        viewer.resize();
+        requestAnimationFrame(() => viewer.resize());
+      } catch (err) {
+        if (!cancelled) setError(err instanceof Error ? err.message : String(err));
+      }
+    })();
+    const onResize = () => viewer.resize();
+    window.addEventListener('resize', onResize);
+    const watchdog = window.setTimeout(() => {
+      if (cancelled) return;
+      if (!(viewer.debug as { rendered?: boolean }).rendered) {
+        useApp.getState().toast('error', 'Lodestone 引擎未能出图，已切回内置引擎');
+        setEngine('custom');
+      }
+    }, 12000);
+    const lodestoneRO = new ResizeObserver(() => viewer.resize());
+    if (canvas.parentElement) lodestoneRO.observe(canvas.parentElement);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('resize', onResize);
+      window.clearTimeout(watchdog);
+      lodestoneRO.disconnect();
+      viewer.dispose();
+      lodestoneRef.current = null;
+    };
+  }, [engine, doc]);
 
   // The WASM engine (schematic-renderer) owns its own canvas and render loop.
   useEffect(() => {
@@ -102,7 +153,7 @@ export function Viewer({ doc, loading, onCapture, onReady }: Props) {
 
   useEffect(() => {
     if (!canvasRef.current) return;
-    if (engine === 'library') {
+    if (engine !== 'custom') {
       viewerRef.current?.dispose();
       viewerRef.current = null;
       return;
@@ -187,6 +238,9 @@ export function Viewer({ doc, loading, onCapture, onReady }: Props) {
       <div className="viewer" ref={wrapRef}>
         {engine === 'library' ? (
           <canvas ref={libCanvasRef} className="viewer__library" />
+        ) : null}
+        {engine === 'lodestone' ? (
+          <canvas ref={lodestoneCanvasRef} className="viewer__library" />
         ) : null}
         <canvas ref={canvasRef} />
         {busy ? (

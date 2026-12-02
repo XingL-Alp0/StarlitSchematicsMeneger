@@ -30,3 +30,6 @@ assess/code_models_ref.rs
 assess/litematic-viewer/
 assess/webschematics/
 assess/lodestone-test/node_modules/
+
+# lodestone default pack (Mojang assets, copied at build time)
+src/renderer/public/lodestone/

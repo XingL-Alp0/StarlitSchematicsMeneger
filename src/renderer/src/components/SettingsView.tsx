@@ -4,6 +4,7 @@ import { SectionHead } from './Common';
 import { TexturePackPanel } from './TexturePackPanel';
 import { useApp } from '../store';
 import { formatNumber } from '../lib/format';
+import { rebakeAllThumbnails } from '../lib/useThumbnailBaker';
 
 const SHORTCUTS = [
   { keys: ['Ctrl', 'F'], label: '聚焦搜索框' },
@@ -273,6 +274,16 @@ export function SettingsView() {
                   完整条款见安装目录的 LICENSE / LICENSE.GPL，或 https://www.gnu.org/licenses/lgpl-3.0.html
                 </div>
                 <div className="row mt-12" style={{ gap: 8 }}>
+                  <button
+                    className="btn btn--sm"
+                    onClick={() => {
+                      rebakeAllThumbnails();
+                      toast('info', `已开始重新渲染 ${formatNumber(projections.length)} 张预览图`);
+                    }}
+                  >
+                    <Icon name="refresh" size={12} />
+                    重新渲染预览图
+                  </button>
                   <button className="btn btn--sm" onClick={() => window.starlit.config.revealData()}>
                     <Icon name="folderOpen" size={12} />
                     打开数据目录

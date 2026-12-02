@@ -34,7 +34,7 @@ export function resetThumbnailCache(packId: string | null) {
  * older build are re-rendered instead of showing stale (and possibly wrong)
  * images after an upgrade.
  */
-export const RENDER_REV = 4;
+export const RENDER_REV = 5;
 
 export function isThumbStale(projection: Projection, packId: string | null): boolean {
   if (!projection.thumb) return false;
@@ -42,17 +42,22 @@ export function isThumbStale(projection: Projection, packId: string | null): boo
   return (projection.thumbRev ?? 0) !== RENDER_REV;
 }
 
-function enqueue(projection: Projection) {
+function enqueue(projection: Projection, force = false) {
   if (projection.mainMissing) return;
-  if (!projection.thumb) {
-    // nothing to render yet; still allowed to bake
-  } else if (!isThumbStale(projection, currentPackId)) {
-    return;
-  }
-  if (queued.has(projection.id) || attempted.has(projection.id)) return;
+  if (!force && projection.thumb && !isThumbStale(projection, currentPackId)) return;
+  if (queued.has(projection.id)) return;
+  if (!force && attempted.has(projection.id)) return;
+  if (force) attempted.delete(projection.id);
   queued.add(projection.id);
   queue.push(projection.id);
   void drain();
+}
+
+/** Re-render every thumbnail on demand (设置 → 重新渲染预览图). */
+export function rebakeAllThumbnails() {
+  const state = useApp.getState();
+  currentPackId = state.pack.active?.meta.id ?? null;
+  for (const projection of state.projections) enqueue(projection, true);
 }
 
 async function drain() {
@@ -74,7 +79,7 @@ async function drain() {
       }
       try {
         const bytes = await window.starlit.library.rawFile(id);
-        const dataUrl = await renderLodestoneThumbnail(bytes, { width: 720, height: 452 });
+        const dataUrl = await renderLodestoneThumbnail(bytes, { width: 960, height: 600 });
         await window.starlit.library.saveThumb(id, dataUrl, pack?.meta.id ?? null, RENDER_REV);
         const fresh = await window.starlit.library.get(id);
         useApp.setState({

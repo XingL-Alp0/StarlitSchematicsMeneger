@@ -81,7 +81,7 @@ export function Viewer({ doc, loading, onCapture, onReady }: Props) {
           viewer.resize();
           setStats(viewer.getStats());
           setBuilding(false);
-          const shot = viewer.capture(720, 452);
+          const shot = viewer.capture(960, 600);
           if (shot) onReadyRef.current?.(shot);
         });
       } catch (err) {

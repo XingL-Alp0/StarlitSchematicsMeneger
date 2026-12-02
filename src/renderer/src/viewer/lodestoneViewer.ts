@@ -28,6 +28,8 @@ const DEG = Math.PI / 180;
 /** Default framing, matching the built-in engine's isometric preset. */
 const DEFAULT_YAW = 45 * DEG;
 const DEFAULT_PITCH = 30 * DEG;
+/** lodestone's ThreeStructureRenderer uses a 70° vertical FOV. */
+const FOV_DEG = 70;
 
 export class LodestoneViewer {
   debug: Record<string, unknown> = {};
@@ -135,9 +137,13 @@ export class LodestoneViewer {
   /** Frame the whole build with the default isometric angle. */
   resetView() {
     const [sx, sy, sz] = this.size;
-    const span = Math.max(sx, sy, sz);
     this.center = [sx / 2, sy / 2, sz / 2];
-    this.fitDistance = span * 2.1 + 12;
+    // Fill the frame: the old `span * 2.1 + 12` left enormous margins, which made
+    // thumbnails look like a speck in the middle. Fit the bounding sphere to the
+    // 70° vertical FOV with a small safety margin instead.
+    const radius = 0.5 * Math.hypot(sx, sy, sz);
+    const fov = FOV_DEG * DEG;
+    this.fitDistance = (radius / Math.tan(fov / 2)) * 1.25 + 1.5;
     this.distance = this.fitDistance;
     this.yaw = DEFAULT_YAW;
     this.pitch = DEFAULT_PITCH;
@@ -339,8 +345,8 @@ export async function renderLodestoneThumbnail(
   buffer: ArrayBuffer,
   options: { width?: number; height?: number } = {},
 ): Promise<string> {
-  const width = options.width ?? 720;
-  const height = options.height ?? 452;
+  const width = options.width ?? 960;
+  const height = options.height ?? 600;
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;

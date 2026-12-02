@@ -204,9 +204,25 @@ try {
   // Thumbnails are baked by the background queue with Lodestone.
   await wait(9000);
   const thumbs = await cdp.eval(
-    `JSON.stringify(__STARLIT__.useApp.getState().projections.map((p) => ({ name: p.name, thumb: Boolean(p.thumb), rev: p.thumbRev ?? null })))`,
+    `JSON.stringify(__STARLIT__.useApp.getState().projections.map((p) => ({ name: p.name, thumb: Boolean(p.thumb), rev: p.thumbRev ?? null, at: p.thumbUpdatedAt ?? null })))`,
   );
   console.log('[thumbs]', thumbs);
+
+  // Settings → 重新渲染预览图 must re-bake every thumbnail on demand.
+  await cdp.eval(`__STARLIT__.useApp.getState().setView('settings')`);
+  await wait(800);
+  const clicked = await cdp.eval(`(() => {
+    const button = [...document.querySelectorAll('button')].find((b) => b.textContent.includes('重新渲染预览图'));
+    button?.click();
+    return Boolean(button);
+  })()`);
+  await wait(14000);
+  const rebaked = await cdp.eval(
+    `JSON.stringify(__STARLIT__.useApp.getState().projections.map((p) => ({ name: p.name, rev: p.thumbRev ?? null, at: p.thumbUpdatedAt ?? null })))`,
+  );
+  console.log('[rebake]', clicked, rebaked);
+  await cdp.eval(`__STARLIT__.useApp.getState().setView('library')`);
+  await wait(800);
 
   const probe = `(() => {
     const canvas = [...document.querySelectorAll('.viewer canvas')].find((c) => c.offsetParent !== null);

@@ -267,6 +267,20 @@ npm run dist         # 产出 release/*.exe（NSIS 安装包）
 
 ---
 
+## Lodestone（对照）
+
+`scripts/lodestone-test.mjs` 用 [@mattzh72/lodestone](https://github.com/mattzh72/lodestone)（MIT）渲染同一个 `.litematic`：
+
+```bash
+cd assess/lodestone-test && npm i @mattzh72/lodestone three@0.164.1 && cd ../..
+npx electron scripts/lodestone-test.mjs "samples/红石钟楼___可堆叠时钟.litematic"
+```
+
+输出 `verify-out/lodestone.png`。它原生支持 litematic、自带默认资源包；
+方块实体（箱子等）不支持，控制台会报 `builtin/entity` 缺失。
+
+---
+
 ## WebSchematics（可行性对照）
 
 `scripts/schem-export.mjs` 把解码后的 litematic 转成 Sponge `.schem`（v3 嵌套布局，

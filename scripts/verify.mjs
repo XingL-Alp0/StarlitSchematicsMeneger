@@ -438,7 +438,7 @@ try {
       })()`),
     );
     const up = await waitFor(cdp, 'Boolean(document.querySelector(".viewer__library"))', 10000);
-    await wait(9000);
+    await wait(20000);
     const state = await cdp.eval(`JSON.stringify({
       canvas: Boolean(document.querySelector(".viewer__library")),
       w: document.querySelector(".viewer__library")?.width ?? 0,

@@ -209,7 +209,7 @@ export const useApp = create<State>((set, get) => ({
   filters: emptyFilters,
   sort: 'addtime_desc',
   selectedId: null,
-  engine: 'library',
+  engine: 'custom',
   checkedIds: [],
   batchMode: false,
   detailOpen: false,

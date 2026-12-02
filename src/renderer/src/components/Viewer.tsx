@@ -56,12 +56,25 @@ export function Viewer({ doc, loading, onCapture, onReady }: Props) {
         if (!cancelled) setError(err instanceof Error ? err.message : String(err));
       }
     })();
+    // Safety net: if the WASM engine cannot produce a frame (missing pack,
+    // blocked worker, unsupported GPU), fall back to the built-in renderer so
+    // the window never stays empty.
+    const watchdog = window.setTimeout(() => {
+      if (cancelled) return;
+      const ok = Boolean((host.debug as { rendered?: string }).rendered);
+      if (!ok) {
+        useApp.getState().toast('error', '新渲染引擎未能出图，已切回内置引擎');
+        setEngine('custom');
+      }
+    }, 15000);
+
     return () => {
       cancelled = true;
+      window.clearTimeout(watchdog);
       host.dispose();
       hostRef.current = null;
     };
-  }, [engine, doc, packId]);
+  }, [engine, doc, packId, setEngine]);
 
   // Fullscreen on the viewer container keeps the same WebGL context alive.
   useEffect(() => {

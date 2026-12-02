@@ -163,7 +163,11 @@ export async function buildTexturePack(jarPath, options = {}) {
   /** Build the compact variant list for one block. */
   const buildVariants = (block, def) => {
     const code = codeVariantsFor(block);
-    if (code) return code;
+    if (code) {
+      // Tagged so the caller can register the block as a block entity.
+      code.codeModel = true;
+      return code;
+    }
     const variants = [];
     const seen = new Set();
 
@@ -298,11 +302,14 @@ export async function buildTexturePack(jarPath, options = {}) {
   };
 
   const blocks = {};
+  /** Blocks whose geometry came from codemodels.mjs (block entities). */
+  const codeBlocks = [];
   const blockColors = {};
   let done = 0;
   for (const { block, def } of blockDefs) {
     const variants = buildVariants(block, def);
     if (variants.length === 0) continue;
+    if (variants.codeModel) codeBlocks.push(block);
     blocks[block] = { v: variants };
 
     // Average colour of every face texture, used for list swatches / fallbacks.
@@ -352,6 +359,7 @@ export async function buildTexturePack(jarPath, options = {}) {
     atlas: { width: built.width, height: built.height, cols: built.cols, rows: built.rows },
     textures: texturePaths,
     blocks,
+    codeBlocks,
     blockColors,
   };
 

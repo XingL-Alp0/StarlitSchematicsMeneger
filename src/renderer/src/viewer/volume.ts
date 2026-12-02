@@ -34,6 +34,8 @@ export interface PackBlock {
 
 export interface PackIndex {
   tile: number;
+  /** Blocks whose geometry came from codemodels.mjs (block entities). */
+  codeBlocks?: string[];
   atlas: { width: number; height: number; cols: number; rows: number };
   textures: string[];
   blocks: Record<string, PackBlock>;
@@ -129,6 +131,14 @@ export function chooseResolution(doc: LitematicDoc): number {
 }
 
 /** Full-cube block names, derived from the active pack's geometry. */
+/** Plain fluids: drawn by the fluid pass, never as a block model. */
+const FLUID_NAMES = new Set(['water', 'lava', 'flowing_water', 'flowing_lava']);
+/** Block entities: their geometry comes from codemodels.mjs. */
+let ENTITY_NAMES = new Set<string>();
+export function setEntityNames(names: Iterable<string> | null) {
+  ENTITY_NAMES = new Set(names ?? []);
+}
+
 let fullCubeNames: Set<string> | null = null;
 /** Derive the full-cube set from the pack's block geometry (null = unknown). */
 function setFullCubeNamesFromPack(blocks: Record<string, PackBlock> | null) {
@@ -186,12 +196,20 @@ function rasterise(doc: LitematicDoc, resolution: number) {
   const W = Math.max(1, Math.floor((gmax.x - gmin.x + 1) / res));
   const H = Math.max(1, Math.floor((gmax.y - gmin.y + 1) / res));
   const D = Math.max(1, Math.floor((gmax.z - gmin.z + 1) / res));
-  const grid = new Uint32Array(W * H * D); // full cubes: palette index + 1 (0 = empty)
-  // Partial blocks (slabs, stairs, chests, shulker boxes, signs…) live in their
-  // own grid: they never hide a neighbour and are never replaced by a full cube
-  // when downsampling, so they cannot vanish at reduced resolution.
-  const detailGrid = new Uint32Array(W * H * D);
-  const isDetailBlock = (entry: PaletteEntry) => !isFullCubeName(entry.short);
+  // One grid per render layer. Keeping them apart means a partial block never
+  // hides a neighbour, is never replaced by a full cube when downsampling, and
+  // every layer can be drawn in its own pass.
+  const grid = new Uint32Array(W * H * D); // 1. full cubes
+  const partialGrid = new Uint32Array(W * H * D); // 2. slabs, stairs, fences…
+  const entityGrid = new Uint32Array(W * H * D); // 3. chests, shulkers, signs…
+  const waterGrid = new Uint32Array(W * H * D); // 4. plain water / lava
+  const layerOf = (entry: PaletteEntry): 0 | 1 | 2 | 3 => {
+    if (FLUID_NAMES.has(entry.short)) return 3;
+    if (ENTITY_NAMES.has(entry.short)) return 2;
+    return isFullCubeName(entry.short) ? 0 : 1;
+  };
+  const gridFor = (layer: number) =>
+    layer === 0 ? grid : layer === 1 ? partialGrid : layer === 2 ? entityGrid : waterGrid;
 
   for (const region of doc.regions) {
     const { pos, size, indices } = region;
@@ -212,12 +230,9 @@ function rasterise(doc: LitematicDoc, resolution: number) {
           if (!entry || entry.air) continue;
           const wx = Math.floor((pos.x + x - gmin.x) / res);
           if (wx < 0 || wx >= W) continue;
+          const target = gridFor(layerOf(entry));
           const idx = colBase + wx;
-          if (isDetailBlock(entry)) {
-            if (detailGrid[idx] === 0) detailGrid[idx] = local + 1;
-          } else if (grid[idx] === 0) {
-            grid[idx] = local + 1;
-          }
+          if (target[idx] === 0) target[idx] = local + 1;
         }
       }
     }
@@ -235,7 +250,14 @@ function rasterise(doc: LitematicDoc, resolution: number) {
     for (let z = 0; z < D; z += 1) {
       const rowBase = (y * D + z) * W;
       for (let x = 0; x < W; x += 1) {
-        if (grid[rowBase + x] === 0 && detailGrid[rowBase + x] === 0) continue;
+        if (
+          grid[rowBase + x] === 0 &&
+          partialGrid[rowBase + x] === 0 &&
+          entityGrid[rowBase + x] === 0 &&
+          waterGrid[rowBase + x] === 0
+        ) {
+          continue;
+        }
         if (x < minX) minX = x;
         if (x > maxX) maxX = x;
         if (y < minY) minY = y;
@@ -250,20 +272,35 @@ function rasterise(doc: LitematicDoc, resolution: number) {
     const ch = maxY - minY + 1;
     const cd = maxZ - minZ + 1;
     const cropped = new Uint32Array(cw * ch * cd);
-    const croppedDetails = new Uint32Array(cw * ch * cd);
+    const croppedPartial = new Uint32Array(cw * ch * cd);
+    const croppedEntity = new Uint32Array(cw * ch * cd);
+    const croppedWater = new Uint32Array(cw * ch * cd);
     for (let y = 0; y < ch; y += 1) {
       for (let z = 0; z < cd; z += 1) {
         const srcRow = ((y + minY) * D + (z + minZ)) * W + minX;
         const dstRow = (y * cd + z) * cw;
         for (let x = 0; x < cw; x += 1) {
           cropped[dstRow + x] = grid[srcRow + x];
-          croppedDetails[dstRow + x] = detailGrid[srcRow + x];
+          croppedPartial[dstRow + x] = partialGrid[srcRow + x];
+          croppedEntity[dstRow + x] = entityGrid[srcRow + x];
+          croppedWater[dstRow + x] = waterGrid[srcRow + x];
         }
       }
     }
-    return { grid: cropped, detailGrid: croppedDetails, W: cw, H: ch, D: cd, gmin, res, palette };
+    return {
+      grid: cropped,
+      partialGrid: croppedPartial,
+      entityGrid: croppedEntity,
+      waterGrid: croppedWater,
+      W: cw,
+      H: ch,
+      D: cd,
+      gmin,
+      res,
+      palette,
+    };
   }
-  return { grid, detailGrid, W, H, D, gmin, res, palette };
+  return { grid, partialGrid, entityGrid, waterGrid, W, H, D, gmin, res, palette };
 }
 
 /* ------------------------------------------------------------------ */
@@ -458,8 +495,13 @@ export async function buildVolumeMesh(
   } = {},
 ): Promise<BuiltVolume> {
   const resolution = opts.resolution ?? chooseResolution(doc);
-  const { grid, detailGrid, W, H, D, gmin, res, palette } = rasterise(doc, resolution);
   const pack = opts.pack ?? null;
+  // Block-entity names come from the pack: codemodels built their geometry.
+  setEntityNames(pack?.codeBlocks ?? null);
+  const { grid, partialGrid, entityGrid, waterGrid, W, H, D, gmin, res, palette } = rasterise(
+    doc,
+    resolution,
+  );
   const atlas = opts.atlas;
 
   const at = (x: number, y: number, z: number): PaletteEntry | undefined => {
@@ -1018,67 +1060,117 @@ export async function buildVolumeMesh(
 
   const group = new THREE.Group();
 
-  /* ---------------------------------------------------------------- */
-  /* Partial blocks / block entities: separate pass, never culled away  */
-  /* ---------------------------------------------------------------- */
+  /*
+   * Layer 2: partial blocks (slabs, stairs, fences, plants...).
+   * Layer 3: block entities (chests, shulkers, signs, beds, heads).
+   * Layer 4: water, both plain fluid cells and waterlogged blocks.
+   *
+   * None of them may act as an occluder, and each gets its own mesh so the
+   * draw order stays: cubes -> partial -> entities -> water.
+   */
+  const partialBucket = { pos: [] as number[], uv: [] as number[], tint: [] as number[], light: [] as number[], idx: [] as number[] };
+  const entityBucket = { pos: [] as number[], uv: [] as number[], tint: [] as number[], light: [] as number[], idx: [] as number[] };
 
-  const detail = { pos: [] as number[], uv: [] as number[], tint: [] as number[], light: [] as number[], idx: [] as number[] };
-  let detailCount = 0;
-  if (textured) {
-    for (let i = 0; i < detailGrid.length; i += 1) {
-      const raw = detailGrid[i];
-      if (raw === 0) continue;
-      const entry = palette[raw - 1];
+  const cellsOf = (source: Uint32Array) => {
+    const out: number[] = [];
+    for (let i = 0; i < source.length; i += 1) if (source[i] !== 0) out.push(i);
+    return out;
+  };
+
+  const emitBlock = (
+    target: typeof partialBucket,
+    entry: PaletteEntry,
+    x: number,
+    y: number,
+    z: number,
+  ): number => {
+    const variants = selectVariants(pack!.blocks[entry.short], entry.props);
+    if (variants.length === 0) return 0;
+    const visibleFaces = new Set<string>();
+    for (const [face, [dx, dy, dz]] of Object.entries(FACE_NEIGHBOUR)) {
+      const outside =
+        x + dx < 0 || y + dy < 0 || z + dz < 0 || x + dx >= W || y + dy >= H || z + dz >= D;
+      if (outside || !hidesFace(entry, at(x + dx, y + dy, z + dz))) visibleFaces.add(face);
+    }
+    let emitted = 0;
+    for (const variant of variants) {
+      for (const quad of variant.q) {
+        if (quad.cull && !visibleFaces.has(quad.cull)) continue;
+        pushQuad(target, { entry, x: x * res, y: y * res, z: z * res }, quad);
+        emitted += 1;
+      }
+    }
+    return emitted;
+  };
+
+  const renderDetailLayer = (source: Uint32Array, target: typeof partialBucket) => {
+    if (!textured) return;
+    for (const cell of cellsOf(source)) {
+      const entry = palette[source[cell] - 1];
       if (!entry || entry.air) continue;
-      const x = i % W;
-      const z = Math.floor(i / W) % D;
-      const y = Math.floor(i / (W * D));
-      const variants = selectVariants(pack!.blocks[entry.short], entry.props);
-      if (variants.length === 0) continue;
+      const x = cell % W;
+      const z = Math.floor(cell / W) % D;
+      const y = Math.floor(cell / (W * D));
+      if (emitBlock(target, entry, x, y, z) > 0) visibleCount += 1;
+      if (isWaterlogged(entry)) {
+        const variants = selectVariants(pack!.blocks[entry.short], entry.props);
+        const modelTop = Math.max(0, ...variants.map((v) => boxOf(v).maxY));
+        pushWaterloggedWater({
+          entry,
+          x: x * res,
+          y: y * res,
+          z: z * res,
+          gx: x,
+          gy: y,
+          gz: z,
+          modelTop,
+        });
+      }
+      if (isWaterlogged(entry)) visibleCount += 1;
+    }
+  };
+  renderDetailLayer(partialGrid, partialBucket);
+  renderDetailLayer(entityGrid, entityBucket);
 
-      const visibleFaces = new Set<string>();
-      for (const [face, [dx, dy, dz]] of Object.entries(FACE_NEIGHBOUR)) {
-        const outside = x + dx < 0 || y + dy < 0 || z + dz < 0 || x + dx >= W || y + dy >= H || z + dz >= D;
-        if (outside || !isSolid(at(x + dx, y + dy, z + dz))) visibleFaces.add(face);
-      }
-      let emitted = 0;
-      for (const variant of variants) {
-        for (const quad of variant.q) {
-          if (quad.cull && !visibleFaces.has(quad.cull)) continue;
-          pushQuad(detail, { entry, x: x * res, y: y * res, z: z * res }, quad);
-          emitted += 1;
-        }
-      }
-      if (emitted > 0) detailCount += 1;
+  // Layer 4: plain fluids.
+  if (textured) {
+    for (const cell of cellsOf(waterGrid)) {
+      const entry = palette[waterGrid[cell] - 1];
+      if (!entry || entry.air) continue;
+      const x = cell % W;
+      const z = Math.floor(cell / W) % D;
+      const y = Math.floor(cell / (W * D));
+      pushFluid({ entry, x: x * res, y: y * res, z: z * res, gx: x, gy: y, gz: z });
     }
   }
+  /* ---- meshes, added in draw order ---- */
+  const addMesh = (
+    data: typeof opaque,
+    name: string,
+    order: number,
+    transparent: boolean,
+  ) => {
+    const geom = buildIndexedGeometry(data);
+    if (!geom) return;
+    const mesh = new THREE.Mesh(
+      geom.geometry,
+      textured ? createMaterial(atlas!, transparent) : createFallbackMaterial(),
+    );
+    mesh.renderOrder = order;
+    mesh.name = name;
+    group.add(mesh);
+  };
 
-  const opaqueGeom = buildIndexedGeometry(opaque);
-  if (opaqueGeom) {
-    const mesh = new THREE.Mesh(opaqueGeom.geometry, textured ? createMaterial(atlas!, false) : createFallbackMaterial());
-    group.add(mesh);
-  }
+  addMesh(opaque, "cubes", 0, false);
+  addMesh(partialBucket, "partial", 1, false);
+  addMesh(entityBucket, "entities", 2, false);
+  addMesh(translucent, "water", 3, true);
 
-  visibleCount += detailCount;
-  const detailGeom = buildIndexedGeometry(detail);
-  if (detailGeom) {
-    const mesh = new THREE.Mesh(detailGeom.geometry, createMaterial(atlas!, false));
-    mesh.renderOrder = 1;
-    mesh.name = 'details';
-    group.add(mesh);
-  }
-  const translucentGeom = buildIndexedGeometry(translucent);
-  if (translucentGeom) {
-    const mesh = new THREE.Mesh(translucentGeom.geometry, textured ? createMaterial(atlas!, true) : createFallbackMaterial());
-    mesh.renderOrder = 2;
-    group.add(mesh);
-  }
   const fallbackGeom = buildFallbackGeometry(fallback);
   if (fallbackGeom) {
     const mesh = new THREE.Mesh(fallbackGeom.geometry, createFallbackMaterial());
     group.add(mesh);
   }
-
   const size = new THREE.Vector3(W * res, H * res, D * res);
   const center = new THREE.Vector3(size.x / 2, size.y / 2, size.z / 2);
   const frame = framingBox(cells, W, H, D, res);

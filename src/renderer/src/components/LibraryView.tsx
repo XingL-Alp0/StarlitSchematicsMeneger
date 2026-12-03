@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react';
+﻿import { useMemo, useState } from 'react';
 import { Icon } from './Icon';
 import { ProjectionCard } from './ProjectionCard';
 import { useApp, tagLabel } from '../store';
 import { useFilteredProjections } from './Sidebar';
 import { useThumbnailBaker } from '../lib/useThumbnailBaker';
 import { BatchTagDialog } from './BatchTagDialog';
+import { AgentOrganizeDialog } from './AgentOrganizeDialog';
 import { EmptyState } from './Common';
 import { sortProjections, type SortKey } from '../store';
 import { formatNumber } from '../lib/format';
@@ -44,6 +45,7 @@ export function LibraryView() {
   const setChecked = useApp((s) => s.setChecked);
   const batchDelete = useApp((s) => s.batchDelete);
   const [batchDialog, setBatchDialog] = useState(false);
+  const [agentIds, setAgentIds] = useState<string[] | null>(null);
   useThumbnailBaker(projections, packId);
 
   const title = useMemo(() => {
@@ -241,6 +243,15 @@ export function LibraryView() {
                 批量打标签
               </button>
               <button
+                className="btn btn--sm"
+                disabled={checkedIds.length === 0 || !config?.agentKey}
+                title={config?.agentKey ? '让配置的 Agent 自动分类与打标签' : '请先在设置里配置 Agent 接口与 API Key'}
+                onClick={() => setAgentIds(checkedIds)}
+              >
+                <Icon name="sparkles" size={12} />
+                AI 整理
+              </button>
+              <button
                 className="btn btn--sm btn--danger"
                 disabled={checkedIds.length === 0}
                 onClick={() => {
@@ -325,8 +336,10 @@ export function LibraryView() {
         </div>
       </div>
       {batchDialog ? <BatchTagDialog onClose={() => setBatchDialog(false)} /> : null}
+      {agentIds ? <AgentOrganizeDialog ids={agentIds} onClose={() => setAgentIds(null)} /> : null}
     </>
   );
 }
 
 export { sortProjections };
+

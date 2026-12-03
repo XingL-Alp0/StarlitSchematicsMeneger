@@ -91,6 +91,17 @@ interface Ok<T> {
   data: T;
 }
 
+/** Validated answer from the agent endpoint for one projection. */
+export interface AgentSuggestion {
+  categoryId: string | null;
+  tags: Record<string, string[]>;
+  reason: string;
+  /** Ids the model invented; they are dropped before we ever apply anything. */
+  dropped: string[];
+  model?: string;
+  usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number } | null;
+}
+
 export interface StarlitBridge {
   library: {
     list(): Promise<Projection[]>;
@@ -129,6 +140,19 @@ export interface StarlitBridge {
     openPath(path: string): Promise<{ ok: boolean }>;
     showItem(path: string): Promise<{ ok: boolean }>;
     openExternal(url: string): Promise<{ ok: boolean }>;
+  };
+  agent: {
+    status(): Promise<AppConfig>;
+    /** Persist endpoint settings and (optionally) the key; returns the new config. */
+    save(settings: { baseUrl?: string; model?: string; apiKey?: string }): Promise<AppConfig>;
+    clearKey(): Promise<AppConfig>;
+    test(settings?: { baseUrl?: string; model?: string; apiKey?: string }): Promise<{
+      ok: boolean;
+      ms: number;
+      model: string;
+      sample: string;
+    }>;
+    suggest(id: string): Promise<AgentSuggestion>;
   };
   config: {
     get(): Promise<AppConfig>;

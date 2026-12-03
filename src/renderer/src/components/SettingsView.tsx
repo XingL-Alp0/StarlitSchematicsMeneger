@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+﻿import { useEffect, useState } from 'react';
 import { Icon } from './Icon';
 import { SectionHead } from './Common';
 import { TexturePackPanel } from './TexturePackPanel';
@@ -20,7 +20,15 @@ export function SettingsView() {
   const toast = useApp((s) => s.toast);
   const reloadConfig = useApp((s) => s.reloadConfig);
   const reloadLibrary = useApp((s) => s.reloadLibrary);
+  const saveAgent = useApp((s) => s.saveAgent);
+  const testAgent = useApp((s) => s.testAgent);
   const [busy, setBusy] = useState<string | null>(null);
+  const [agent, setAgent] = useState({ baseUrl: '', model: '', apiKey: '' });
+
+  useEffect(() => {
+    if (!config) return;
+    setAgent({ baseUrl: config.agent?.baseUrl ?? '', model: config.agent?.model ?? '', apiKey: '' });
+  }, [config?.agent?.baseUrl, config?.agent?.model]);
 
   if (!config) return null;
 
@@ -156,6 +164,120 @@ export function SettingsView() {
                     <Icon name={busy === 'refresh' ? 'refresh' : 'scan'} size={12} className={busy === 'refresh' ? 'spin' : undefined} />
                     刷新
                   </button>
+                </div>
+              </div>
+
+              <div className="panel">
+                <div className="panel__title">
+                  <Icon name="sparkles" size={14} />
+                  Agent 接口（AI 整理）
+                </div>
+                <div className="panel__desc">
+                  接入任意 OpenAI 兼容的 chat 接口，让「批量管理 → AI 整理」根据名称、备注与方块构成自动分类、打标签。
+                  API Key 只保存在本机（系统凭据加密），不会写入配置或发回渲染进程；调用时直接发往下方 Base URL。
+                </div>
+                <div className="field">
+                  <span className="field__label">Base URL</span>
+                  <input
+                    className="input"
+                    value={agent.baseUrl}
+                    placeholder="https://api.openai.com/v1"
+                    onChange={(e) => setAgent({ ...agent, baseUrl: e.target.value })}
+                  />
+                </div>
+                <div className="field">
+                  <span className="field__label">模型</span>
+                  <input
+                    className="input"
+                    value={agent.model}
+                    placeholder="gpt-4o-mini"
+                    onChange={(e) => setAgent({ ...agent, model: e.target.value })}
+                  />
+                </div>
+                <div className="field">
+                  <span className="field__label">
+                    API Key
+                    {config.agentKey ? (
+                      <span className="hint" style={{ marginLeft: 8, color: 'var(--accent)' }}>已保存（加密）</span>
+                    ) : (
+                      <span className="hint" style={{ marginLeft: 8 }}>未配置</span>
+                    )}
+                  </span>
+                  <input
+                    className="input"
+                    type="password"
+                    autoComplete="off"
+                    value={agent.apiKey}
+                    placeholder={config.agentKey ? '已保存，留空则不修改' : 'sk-…'}
+                    onChange={(e) => setAgent({ ...agent, apiKey: e.target.value })}
+                  />
+                </div>
+                <div className="row mt-12" style={{ gap: 8 }}>
+                  <button
+                    className="btn btn--sm btn--primary"
+                    disabled={busy === 'agent-save'}
+                    onClick={async () => {
+                      setBusy('agent-save');
+                      try {
+                        await saveAgent({
+                          baseUrl: agent.baseUrl,
+                          model: agent.model,
+                          ...(agent.apiKey ? { apiKey: agent.apiKey } : {}),
+                        });
+                        setAgent({ ...agent, apiKey: '' });
+                        toast('info', 'Agent 设置已保存');
+                      } catch (err) {
+                        toast('error', `保存失败：${(err as Error).message}`);
+                      } finally {
+                        setBusy(null);
+                      }
+                    }}
+                  >
+                    <Icon name="check" size={12} />
+                    保存
+                  </button>
+                  <button
+                    className="btn btn--sm"
+                    disabled={busy === 'agent-test'}
+                    onClick={async () => {
+                      setBusy('agent-test');
+                      try {
+                        const res = await testAgent({
+                          baseUrl: agent.baseUrl,
+                          model: agent.model,
+                          ...(agent.apiKey ? { apiKey: agent.apiKey } : {}),
+                        });
+                        toast('info', `连接成功 · ${res.model} · ${res.ms} ms`);
+                      } catch (err) {
+                        toast('error', `连接失败：${(err as Error).message}`);
+                      } finally {
+                        setBusy(null);
+                      }
+                    }}
+                  >
+                    <Icon name={busy === 'agent-test' ? 'refresh' : 'scan'} size={12} className={busy === 'agent-test' ? 'spin' : undefined} />
+                    测试连接
+                  </button>
+                  {config.agentKey ? (
+                    <button
+                      className="btn btn--sm"
+                      disabled={busy === 'agent-clear'}
+                      onClick={async () => {
+                        setBusy('agent-clear');
+                        try {
+                          const next = await window.starlit.agent.clearKey();
+                          useApp.setState({ config: next });
+                          setAgent({ ...agent, apiKey: '' });
+                          toast('info', '已清除本机保存的 API Key');
+                        } finally {
+                          setBusy(null);
+                        }
+                      }}
+                    >
+                      <Icon name="trash" size={12} />
+                      清除密钥
+                    </button>
+                  ) : null}
                 </div>
               </div>
 
@@ -335,3 +457,4 @@ function formatBytes(bytes: number): string {
   }
   return `${v.toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
 }
+

@@ -9,6 +9,8 @@ import { TexturePackService } from './lib/packservice.mjs';
 import { normaliseTagConfig, applySizeThresholds } from './lib/tags.mjs';
 import { writeJson, md5 } from './lib/util.mjs';
 import { matchLibraryItem } from './lib/match.mjs';
+import * as agent from './lib/agent.mjs';
+import { sanitiseBaseUrl } from '../src/shared/agent.js';
 
 const isDev = !!process.env.VITE_DEV_SERVER_URL;
 const DEV_URL = process.env.VITE_DEV_SERVER_URL;
@@ -230,8 +232,27 @@ handle('library:backfillColors', (_e, options) => library.backfillColors(options
   });
 
   /* config -------------------------------------------------------- */
-  handle('config:get', () => config.snapshot());
-  handle('config:update', (_e, patch) => config.update(patch).then(() => config.snapshot()));
+  const snapshot = async () => ({ ...config.snapshot(), agentKey: await agent.hasKey() });
+  handle('config:get', snapshot);
+  handle('config:update', (_e, patch) => config.update(patch).then(snapshot));
+handle('agent:status', snapshot);
+handle('agent:save', async (_e, settings) => {
+  const patch = {};
+  if (settings?.baseUrl !== undefined) patch.baseUrl = sanitiseBaseUrl(settings.baseUrl);
+  if (settings?.model !== undefined) patch.model = String(settings.model).trim();
+  if (Object.keys(patch).length > 0) await config.update({ agent: patch });
+  if (settings?.apiKey !== undefined) await agent.saveKey(settings.apiKey);
+  return snapshot();
+});
+handle('agent:clearKey', async () => {
+  await agent.clearKey();
+  return snapshot();
+});
+handle('agent:test', (_e, settings) => agent.testConnection({ ...config.data.agent, ...(settings ?? {}) }));
+handle('agent:suggest', async (_e, id) => {
+  const projection = await library.get(id);
+  return agent.suggestForProjection(projection, config.data.tags, config.data.agent);
+});
   handle('config:saveTags', async (_e, tags) => {
     const normalised = normaliseTagConfig(tags);
     await config.update({ tags: normalised });
@@ -650,3 +671,5 @@ app.on('activate', () => {
   // Serve the block texture colours from the packaged resources when available.
   app.on('will-quit', saveWindowState);
 })();
+
+

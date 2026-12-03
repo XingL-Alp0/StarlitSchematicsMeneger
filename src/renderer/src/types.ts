@@ -221,6 +221,10 @@ export interface AppConfig {
   copyImports: boolean;
   /** 3D engine for the detail viewer; defaults to Lodestone. */
   engine: 'custom' | 'lodestone';
+  /** Optional OpenAI-compatible endpoint used by 「AI 整理」. */
+  agent: { baseUrl: string; model: string };
+  /** True when an API key is stored in the OS keystore (the key itself never leaves main). */
+  agentKey?: boolean;
   ui: {
     theme: string;
     sort: string;

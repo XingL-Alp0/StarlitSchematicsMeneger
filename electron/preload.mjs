@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer, webUtils } from 'electron';
+﻿import { contextBridge, ipcRenderer, webUtils } from 'electron';
 
 const invoke = async (channel, ...args) => {
   const res = await ipcRenderer.invoke(channel, ...args);
@@ -45,6 +45,13 @@ const api = {
     openPath: (path) => invoke('shell:openPath', path),
     showItem: (path) => invoke('shell:showItem', path),
     openExternal: (url) => invoke('app:openExternal', url),
+  },
+  agent: {
+    status: () => invoke('agent:status'),
+    save: (settings) => invoke('agent:save', settings),
+    clearKey: () => invoke('agent:clearKey'),
+    test: (settings) => invoke('agent:test', settings),
+    suggest: (id) => invoke('agent:suggest', id),
   },
   config: {
     get: () => invoke('config:get'),
@@ -102,3 +109,4 @@ const api = {
 };
 
 contextBridge.exposeInMainWorld('starlit', api);
+

@@ -1,6 +1,7 @@
-import { create } from 'zustand';
+﻿import { create } from 'zustand';
 import type { AppConfig, GameRoot, LitematicDoc, Projection } from './types';
-import type { ActivePackPayload, GameLibraryFile, GameLibraryScan, ImportOptions, TexturePackMeta } from './bridge';
+import type { ActivePackPayload, AgentSuggestion, GameLibraryFile, GameLibraryScan, ImportOptions, TexturePackMeta } from './bridge';
+import { mergeSuggestion } from '@shared/agent.js';
 import { registerPackColors, nearestByColor } from '@shared/colors.js';
 import { blockSearchWords } from '@shared/block-names.js';
 import { searchMatches } from '@shared/search.js';
@@ -129,6 +130,11 @@ interface State {
   applyTagToProjections(groupId: string, tagId: string, ids: string[], multiple: boolean): Promise<number>;
   batchSetCategory(categoryId: string): Promise<void>;
   batchDelete(): Promise<void>;
+  /** Agent endpoint helpers (the API key itself never reaches the renderer). */
+  saveAgent(settings: { baseUrl?: string; model?: string; apiKey?: string }): Promise<AppConfig>;
+  testAgent(settings?: { baseUrl?: string; model?: string; apiKey?: string }): Promise<{ ok: boolean; ms: number; model: string; sample: string }>;
+  suggestAgent(id: string): Promise<AgentSuggestion>;
+  applyAgentSuggestions(entries: Array<{ id: string; tags: Record<string, string[]>; categoryId?: string | null }>, mode: 'append' | 'replace'): Promise<number>;
   refreshDoc(): Promise<void>;
   toast(kind: Toast['kind'], message: string): void;
   dismissToast(id: number): void;
@@ -713,6 +719,34 @@ export const useApp = create<State>((set, get) => ({
     get().toast('success', `已为 ${done} 个投影${mode === 'replace' ? '替换' : '追加'}标签`);
   },
 
+  async saveAgent(settings) {
+    const config = await window.starlit.agent.save(settings);
+    set({ config });
+    return config;
+  },
+
+  testAgent(settings) {
+    return window.starlit.agent.test(settings);
+  },
+
+  suggestAgent(id) {
+    return window.starlit.agent.suggest(id);
+  },
+
+  async applyAgentSuggestions(entries, mode) {
+    let changed = 0;
+    for (const entry of entries) {
+      const projection = get().projections.find((p) => p.id === entry.id);
+      if (!projection) continue;
+      const tags = mergeSuggestion(projection.tags ?? {}, { tags: entry.tags }, mode);
+      const patch: Partial<Projection> = { tags };
+      if (entry.categoryId) patch.mainCategory = entry.categoryId;
+      await get().updateProjection(entry.id, patch);
+      changed += 1;
+    }
+    return changed;
+  },
+
   async applyTagToProjections(groupId, tagId, ids, multiple) {
     let done = 0;
     for (const id of ids) {
@@ -957,3 +991,4 @@ export function volumeOf(p: Projection): number {
 export function categoryOf(config: AppConfig | null, id: string) {
   return config?.tags.categories.find((c) => c.id === id);
 }
+

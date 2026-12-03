@@ -1,8 +1,9 @@
-import { app } from 'electron';
+﻿import { app } from 'electron';
 import { join } from 'node:path';
 import { mkdir } from 'node:fs/promises';
 import { readJson, writeJson } from './util.mjs';
 import { DEFAULT_TAG_CONFIG, normaliseTagConfig } from './tags.mjs';
+import { DEFAULT_AGENT, sanitiseBaseUrl } from '../../src/shared/agent.js';
 
 const CONFIG_FILE = 'config.json';
 const ENGINES = new Set(['custom', 'lodestone']);
@@ -33,6 +34,8 @@ export function defaultConfig() {
     copyImports: true,
     /** 3D engine used by the detail viewer (Lodestone by default). */
     engine: DEFAULT_ENGINE,
+    /** Optional OpenAI-compatible agent endpoint (key is stored separately). */
+    agent: { ...DEFAULT_AGENT },
     ui: { ...DEFAULT_UI },
     lastOpenedId: null,
     firstRunDone: false,
@@ -62,6 +65,8 @@ export class ConfigStore {
       this.data.ui = { ...DEFAULT_UI, ...(loaded.ui ?? {}) };
       this.data.engine = ENGINES.has(loaded.engine) ? loaded.engine : DEFAULT_ENGINE;
       this.data.gameDirs = Array.isArray(loaded.gameDirs) ? loaded.gameDirs.filter(Boolean) : [];
+      this.data.agent = { ...DEFAULT_AGENT, ...(loaded.agent ?? {}) };
+      if (sanitiseBaseUrl(this.data.agent.baseUrl) === '') this.data.agent.baseUrl = DEFAULT_AGENT.baseUrl;
     }
     await mkdir(this.libraryRoot, { recursive: true }).catch(() => {});
     return this.data;
@@ -81,6 +86,7 @@ export class ConfigStore {
       this.data = { ...this.data, ...next };
       if (next.tags) this.data.tags = normaliseTagConfig(next.tags);
       if (next.ui) this.data.ui = { ...DEFAULT_UI, ...this.data.ui };
+      if (next.agent) this.data.agent = { ...DEFAULT_AGENT, ...this.data.agent, ...next.agent };
     }
     await this.save();
     return this.data;
@@ -93,6 +99,7 @@ export class ConfigStore {
       dataRoot: this.dataRoot,
       gameDirs: this.data.gameDirs,
       tags: this.data.tags,
+      agent: { ...this.data.agent },
       copyImports: this.data.copyImports !== false,
       engine: this.data.engine ?? DEFAULT_ENGINE,
       texturePackId: this.data.texturePackId ?? null,
@@ -104,3 +111,4 @@ export class ConfigStore {
     };
   }
 }
+

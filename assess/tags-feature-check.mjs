@@ -1,4 +1,4 @@
-/**
+﻿/**
  * E2E check for the tag / search / colour features.
  *
  *   node assess/tags-feature-check.mjs
@@ -11,7 +11,7 @@
  *     applies it, then verifies the projections actually store the tag.
  */
 import { spawn } from 'node:child_process';
-import { mkdirSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { appendFileSync, mkdirSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 
@@ -61,13 +61,16 @@ class Cdp {
     this.ws.send(JSON.stringify({ id, method, params }));
     return new Promise((res, rej) => this.pending.set(id, { resolve: res, reject: rej }));
   }
-  async eval(expression) {
-    const res = await this.send('Runtime.evaluate', {
-      expression,
-      awaitPromise: true,
-      returnByValue: true,
-      userGesture: true,
-    });
+  async eval(expression, timeout = 45000) {
+    const res = await Promise.race([
+      this.send('Runtime.evaluate', {
+        expression,
+        awaitPromise: true,
+        returnByValue: true,
+        userGesture: true,
+      }),
+      new Promise((_, rej) => setTimeout(() => rej(new Error(`eval timeout: ${expression.slice(0, 60)}`)), timeout)),
+    ]);
     if (res.exceptionDetails) {
       throw new Error(res.exceptionDetails.exception?.description ?? res.exceptionDetails.text);
     }
@@ -126,8 +129,8 @@ const env = {
 delete env.ELECTRON_RUN_AS_NODE;
 
 const child = spawn(electronPath, [root], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env });
-child.stdout.on('data', () => {});
-child.stderr.on('data', () => {});
+child.stdout.on('data', (d) => appendFileSync(join(outDir, 'app.log'), d.toString()));
+child.stderr.on('data', (d) => appendFileSync(join(outDir, 'app.log'), d.toString()));
 
 let cdp;
 try {
@@ -262,7 +265,50 @@ try {
   console.log('[apply]', JSON.stringify(applied));
 
   const finalShot = await cdp.shot('tags-view.png');
-  console.log('[shots]', finalShot, 'errors', JSON.stringify(cdp.errors.slice(0, 5)));
+
+  /* ---- automatic colour backfill for projections without colour tags ---- */
+  const backfill = await cdp.eval(`(async () => {
+    const lib = window.starlit.library;
+    const first = __STARLIT__.useApp.getState().projections[0];
+    const group = Object.keys(first.tags ?? {}).find((k) => /:color$/.test(k));
+    // Strip the colour group, pretending this is an older projection.
+    const stripped = { ...(first.tags ?? {}) };
+    delete stripped[group];
+    await lib.updateMeta(first.id, { tags: stripped });
+    const before = await lib.get(first.id);
+    // Fill mode: only touches projections that have no colour tags.
+    const filled = await lib.backfillColors();
+    const afterFill = await lib.get(first.id);
+    // Re-derive mode (settings button): works even when colours exist.
+    const redone = await lib.backfillColors({ all: true });
+    const afterRedo = await lib.get(first.id);
+    await __STARLIT__.useApp.getState().reloadLibrary();
+    return {
+      group,
+      hadColorsBefore: Object.keys(before.tags ?? {}).some((k) => /:color$/.test(k)),
+      filled,
+      restored: (afterFill.tags?.[group] ?? []).filter((t) => /^color_/.test(t)),
+      redone: redone.updated,
+      stillThere: (afterRedo.tags?.[group] ?? []).filter((t) => /^color_/.test(t)).length,
+    };
+  })()`);
+  console.log('[backfill]', JSON.stringify(backfill));
+
+  /* ---- the settings button that re-derives every projection ---- */
+  await cdp.eval(`__STARLIT__.useApp.getState().setView('settings')`);
+  await wait(900);
+  const settingsButton = await cdp.eval(`(async () => {
+    const btn = [...document.querySelectorAll('button')].find((b) => b.textContent.includes('重新识别颜色标签'));
+    btn?.click();
+    await new Promise((r) => setTimeout(r, 2500));
+    return {
+      present: Boolean(btn),
+      toast: document.querySelector('.toast')?.textContent ?? null,
+    };
+  })()`);
+  console.log('[settings]', JSON.stringify(settingsButton));
+  await cdp.shot('settings-colors.png');
+  console.log('[shots]', finalShot, await cdp.shot('backfill.png'), 'errors', JSON.stringify(cdp.errors.slice(0, 5)));
 } finally {
   cdp?.close();
   child.kill();

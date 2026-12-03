@@ -259,6 +259,14 @@ export const useApp = create<State>((set, get) => ({
         filters: { ...emptyFilters, category: config.ui?.lastCategory || config.tags.defaultCategory || '' },
       });
       await get().reloadLibrary();
+      // Older projections predate the colour palette: derive their colour tags
+      // from the stored block composition, then show them if anything changed.
+      void window.starlit.library
+        .backfillColors()
+        .then((res) => {
+          if (res.updated > 0) void get().reloadLibrary();
+        })
+        .catch(() => {});
       // The texture pack powers every preview, so load it before showing cards.
       await get().loadPack();
       if (config.lastOpenedId && get().projections.some((p) => p.id === config.lastOpenedId)) {

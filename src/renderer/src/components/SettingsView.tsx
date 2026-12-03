@@ -289,6 +289,32 @@ export function SettingsView() {
                     打开数据目录
                   </button>
                 </div>
+                <div className="row mt-12" style={{ gap: 8 }}>
+                  <button
+                    className="btn btn--sm"
+                    disabled={busy === 'colors'}
+                    onClick={async () => {
+                      setBusy('colors');
+                      try {
+                        const res = await window.starlit.library.backfillColors({ all: true });
+                        await reloadLibrary();
+                        toast(
+                          'info',
+                          res.updated > 0
+                            ? `已按方块构成重新识别 ${formatNumber(res.updated)} 个投影的颜色标签`
+                            : '全部投影的颜色标签已是最新',
+                        );
+                      } catch (err) {
+                        toast('error', `颜色识别失败：${err instanceof Error ? err.message : String(err)}`);
+                      } finally {
+                        setBusy(null);
+                      }
+                    }}
+                  >
+                    <Icon name="palette" size={12} />
+                    重新识别颜色标签
+                  </button>
+                </div>
               </div>
             </div>
           </div>

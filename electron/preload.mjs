@@ -22,6 +22,7 @@ const api = {
     import: (paths, options) => invoke('library:import', paths, options),
     addVersion: (id, sourcePath, options) => invoke('library:addVersion', id, sourcePath, options),
     updateMeta: (id, patch) => invoke('library:updateMeta', id, patch),
+    backfillColors: (options) => invoke('library:backfillColors', options),
     remove: (id) => invoke('library:delete', id),
     restoreVersion: (id, versionId) => invoke('library:restoreVersion', id, versionId),
     deleteVersion: (id, versionId) => invoke('library:deleteVersion', id, versionId),

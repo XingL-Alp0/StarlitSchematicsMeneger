@@ -174,6 +174,7 @@ function registerIpc() {
     return library.addVersion(id, { sourcePath, raw, doc, hash: md5(raw), ...options });
   });
   handle('library:updateMeta', (_e, id, patch) => library.updateMeta(id, patch));
+handle('library:backfillColors', (_e, options) => library.backfillColors(options ?? {}));
   handle('library:delete', (_e, id) => library.remove(id));
   handle('library:restoreVersion', (_e, id, versionId) => library.restoreVersion(id, versionId));
   handle('library:deleteVersion', (_e, id, versionId) => library.deleteVersion(id, versionId));

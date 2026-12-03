@@ -101,6 +101,8 @@ export interface StarlitBridge {
     import(paths: string[], options?: ImportOptions): Promise<ImportResult>;
     addVersion(id: string, sourcePath: string, options?: { note?: string; name?: string }): Promise<Projection>;
     updateMeta(id: string, patch: Partial<Projection>): Promise<Projection>;
+    /** Derive colour tags from the stored block composition (no re-parse). */
+    backfillColors(options?: { all?: boolean }): Promise<{ updated: number; total: number }>;
     remove(id: string): Promise<{ ok: boolean }>;
     restoreVersion(id: string, versionId: string): Promise<Projection>;
     deleteVersion(id: string, versionId: string): Promise<{ ok: boolean }>;

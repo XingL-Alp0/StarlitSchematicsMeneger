@@ -18,7 +18,7 @@ import {
   writeFileAtomic,
   writeJson,
 } from './util.mjs';
-import { suggestTags, withAutoColors, withColorTags } from './tags.mjs';
+import { colorFamilyGroupId, suggestTags, withAutoColors, withColorTags } from './tags.mjs';
 
 const INFO_FILE = 'info.json';
 const MAIN_FILE = 'main.litematic';
@@ -460,6 +460,42 @@ export class LibraryService {
   /* Metadata                                                         */
   /* ---------------------------------------------------------------- */
 
+  /**
+   * Fill in colour tags for projections that have none (imported before the
+   * palette existed, or edited by hand). Detection only needs the stored
+   * `topBlocks`, so no file is re-parsed. `all` re-derives every projection,
+   * which is what the「重新识别颜色」button in settings uses.
+   */
+  async backfillColors({ all = false } = {}) {
+    const categories = this.config.data.tags.categories;
+    const ids = await this.listIds();
+    let updated = 0;
+    for (const id of ids) {
+      const info = await this.readInfo(id).catch(() => undefined);
+      if (!info) continue;
+      // `colorFamilyGroupId` returns the group id string (not the group).
+      const groupId = colorFamilyGroupId(categories, info.mainCategory);
+      if (!groupId) continue;
+      const own = info.tags?.[groupId] ?? [];
+      if (!all && own.some((t) => /^color_/.test(t))) continue;
+      const auto = withAutoColors(
+        [],
+        { stats: { topBlocks: info.topBlocks ?? [] } },
+        categories,
+        info.mainCategory,
+      );
+      const autoKey = Object.keys(auto).find((k) => /:color$/.test(k)) ?? groupId;
+      const fresh = (auto[autoKey] ?? []).filter((t) => /^color_/.test(t));
+      if (fresh.length === 0 && !all) continue;
+      const keep = all ? own.filter((t) => !/^color_/.test(t)) : own;
+      const merged = [...keep, ...fresh.filter((t) => !keep.includes(t))];
+      if (merged.length === keep.length && merged.every((t, i) => t === keep[i])) continue;
+      await this.updateMeta(id, { tags: { ...info.tags, [groupId]: merged } });
+      updated += 1;
+    }
+    return { updated, total: ids.length };
+  }
+
   async updateMeta(id, patch) {
     return this.withProjectLock(id, () => this._updateMeta(id, patch));
   }
@@ -657,3 +693,4 @@ async function copyDir(from, to) {
 }
 
 export { ensureLitematicExt, shortName, hashColor };
+

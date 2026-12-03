@@ -88,18 +88,18 @@ export function sizeRuleTags(thresholds = DEFAULT_SIZE_THRESHOLDS) {
  * at module-init time.
  */
 export const COLOR_FAMILIES = [
-  { id: 'color_red', label: '红', color: '#d94b4b' },
-  { id: 'color_orange', label: '橙', color: '#e08a3c' },
-  { id: 'color_yellow', label: '黄', color: '#ded64c' },
-  { id: 'color_green', label: '绿', color: '#57b364' },
-  { id: 'color_cyan', label: '青', color: '#3fb1ad' },
-  { id: 'color_blue', label: '蓝', color: '#4a7fd0' },
-  { id: 'color_purple', label: '紫', color: '#8a63c4' },
-  { id: 'color_pink', label: '粉', color: '#d977a3' },
-  { id: 'color_brown', label: '棕', color: '#8d6039' },
-  { id: 'color_white', label: '白', color: '#e4e4de' },
-  { id: 'color_gray', label: '灰', color: '#8d9296' },
-  { id: 'color_black', label: '黑', color: '#2f3438' },
+  { id: 'color_red', label: '红', color: '#d94b4b', tone: 'mid' },
+  { id: 'color_orange', label: '橙', color: '#e08a3c', tone: 'mid' },
+  { id: 'color_yellow', label: '黄', color: '#ded64c', tone: 'light' },
+  { id: 'color_green', label: '绿', color: '#57b364', tone: 'mid' },
+  { id: 'color_cyan', label: '青', color: '#3fb1ad', tone: 'light' },
+  { id: 'color_blue', label: '蓝', color: '#4a7fd0', tone: 'dark' },
+  { id: 'color_purple', label: '紫', color: '#8a63c4', tone: 'dark' },
+  { id: 'color_pink', label: '粉', color: '#d977a3', tone: 'light' },
+  { id: 'color_brown', label: '棕', color: '#8d6039', tone: 'dark' },
+  { id: 'color_white', label: '白', color: '#e4e4de', tone: 'light' },
+  { id: 'color_gray', label: '灰', color: '#8d9296', tone: 'dark' },
+  { id: 'color_black', label: '黑', color: '#2f3438', tone: 'dark' },
 ];
 
 export function defaultCategories() {

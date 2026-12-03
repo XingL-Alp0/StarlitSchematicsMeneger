@@ -47,7 +47,7 @@ export function TitleBar() {
           ref={inputRef}
           value={search}
           onChange={(e) => setFilters({ search: e.target.value })}
-          placeholder="搜索投影名称、作者、标签、方块…"
+          placeholder="搜索名称、作者、标签、方块、颜色… 空格分隔多个关键词"
           spellCheck={false}
         />
         {search ? (

@@ -3,6 +3,7 @@ import type { AppConfig, GameRoot, LitematicDoc, Projection } from './types';
 import type { ActivePackPayload, GameLibraryFile, GameLibraryScan, ImportOptions, TexturePackMeta } from './bridge';
 import { registerPackColors, nearestByColor } from '@shared/colors.js';
 import { blockSearchWords } from '@shared/block-names.js';
+import { searchMatches } from '@shared/search.js';
 
 export type ViewKey = 'library' | 'games' | 'tags' | 'settings';
 export type SortKey = 'addtime_desc' | 'addtime_asc' | 'name_asc' | 'blocks_desc' | 'size_desc' | 'volume_desc';
@@ -874,7 +875,6 @@ export function projectionMatches(
     }
   }
   if (filters.search.trim()) {
-    const q = filters.search.trim().toLowerCase();
     const tags = p.tags ?? {};
     const labelWords: string[] = [];
     for (const category of config?.tags.categories ?? []) {
@@ -904,7 +904,12 @@ export function projectionMatches(
       .filter(Boolean)
       .join(' ')
       .toLowerCase();
-    if (!haystack.includes(q)) return false;
+    // Colour words (红 / 深色 / 浅色 / 颜色) match the projection's colour tags;
+    // whitespace separates keywords and every keyword must match.
+    const colorIds = Object.values(tags)
+      .flat()
+      .filter((id) => /^color_/.test(id));
+    if (!searchMatches(filters.search, haystack, colorIds)) return false;
   }
   const volume = p.totalVolume ?? (p.size ? p.size.x * p.size.y * p.size.z : 0);
   if (filters.sizeMin != null && volume < filters.sizeMin) return false;

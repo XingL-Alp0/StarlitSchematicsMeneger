@@ -156,7 +156,7 @@ try {
 
   /* ---- search by Chinese block name (real input, real card count) ---- */
   const search = await cdp.eval(`(async () => {
-    const input = document.querySelector('input[placeholder^="搜索投影名称"]');
+    const input = document.querySelector('input[placeholder*="搜索"]');
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
     const run = async (q) => {
       setter.call(input, q);
@@ -168,10 +168,31 @@ try {
     const en = await run('stone');
     const stair = await run('红石');
     const none = await run('不存在的方块');
+    const toneDark = await run('深色');
+    const toneLight = await run('浅色');
+    const combo = await run('深色 木板');
+    const colorAny = await run('颜色');
     await run('');
-    return { zh, en, stair, none };
+    return { zh, en, stair, none, toneDark, toneLight, combo, colorAny };
   })()`);
   console.log('[search]', JSON.stringify(search));
+
+  await cdp.eval(`(async () => {
+    const input = document.querySelector('input[placeholder*="搜索"]');
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    setter.call(input, '深色 木板');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 500));
+    return document.querySelectorAll('.card').length;
+  })()`);
+  await cdp.shot('search-color.png');
+  await cdp.eval(`(async () => {
+    const input = document.querySelector('input[placeholder*="搜索"]');
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    setter.call(input, '');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 300));
+  })()`);
 
   /* ---- colour filter through the sidebar swatches ---- */
   const colorUi = await cdp.eval(`(() => {
